@@ -1,0 +1,63 @@
+import * as T from 'three'
+export function view(canvas){
+ const renderer=new T.WebGLRenderer({canvas,antialias:true})
+ renderer.setPixelRatio(Math.min(1.5,devicePixelRatio))
+ renderer.shadowMap.enabled=true
+ renderer.shadowMap.type=T.PCFSoftShadowMap
+ renderer.shadowMap.autoUpdate=false
+ renderer.shadowMap.needsUpdate=true
+ const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,600)
+ scene.background=new T.Color(0xa6d7ef)
+ scene.fog=new T.Fog(0xcbe4ea,180,285)
+ const sun=new T.DirectionalLight(0xffefd7,2)
+ sun.position.set(-80,130,40)
+ sun.castShadow=true
+ Object.assign(sun.shadow.camera,{left:-80,right:80,top:80,bottom:-80,far:300})
+ sun.shadow.mapSize.set(2048,2048)
+ sun.shadow.bias=-.0002
+ sun.shadow.normalBias=.045
+ scene.add(sun,new T.HemisphereLight(0xfffaff,0xb4caac,1.65))
+ const center=new T.Vector3(),keys=new Set()
+ let yaw=.18,tilt=.87,drag,span
+ function reset(){
+ yaw=.18;tilt=.87;center.set(0,0,0);camera.zoom=1
+ }
+ function resize(){
+ renderer.setSize(innerWidth,innerHeight)
+ span=Math.max(113,64*innerWidth/innerHeight)
+ camera.right=span/2;camera.left=-span/2
+ camera.top=span/2*innerHeight/innerWidth;camera.bottom=-camera.top
+ }
+ resize()
+ function pan(x,z){
+ center.x=T.MathUtils.clamp(center.x+x*Math.cos(yaw)+z*Math.sin(yaw),-70,70)
+ center.z=T.MathUtils.clamp(center.z+z*Math.cos(yaw)-x*Math.sin(yaw),-55,55)
+ }
+ function zoom(scale){camera.zoom=T.MathUtils.clamp(camera.zoom*scale,.72,6)}
+ addEventListener('resize',resize)
+ canvas.onwheel=e=>zoom(Math.exp(-e.deltaY*.001))
+ canvas.oncontextmenu=e=>e.preventDefault()
+ canvas.onpointerdown=e=>{drag=e;canvas.setPointerCapture(e.pointerId)}
+ canvas.onlostpointercapture=()=>drag=null
+ canvas.onpointermove=e=>{
+ if(!drag)return
+ const x=e.clientX-drag.clientX,y=e.clientY-drag.clientY,k=span/innerWidth/camera.zoom
+ if(drag.button===2||e.shiftKey){
+ yaw-=x*.006;tilt=T.MathUtils.clamp(tilt+y*.005,.39,1.52)
+ }else pan(-x*k,-y*k/Math.sin(tilt))
+ drag=e
+ }
+ addEventListener('keydown',e=>{if(e.target.tagName!=='INPUT')keys.add(e.code)})
+ addEventListener('keyup',e=>keys.delete(e.code))
+ addEventListener('blur',()=>keys.clear())
+ function draw(dt){
+ const held=c=>+keys.has('Key'+c)
+ yaw+=(held('E')-held('Q'))*dt
+ const speed=dt*32/camera.zoom
+ pan((held('D')-held('A'))*speed,(held('S')-held('W'))*speed)
+ camera.position.setFromSphericalCoords(145,Math.PI/2-tilt,yaw).add(center)
+ camera.lookAt(center);camera.updateProjectionMatrix()
+ renderer.render(scene,camera)
+ }
+ return {renderer,scene,camera,draw,reset,zoom,center,get yaw(){return yaw}}
+}
