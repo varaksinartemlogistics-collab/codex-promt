@@ -1,5 +1,5 @@
-import { alignment, itinerary, length } from "./alignment.js";
-import { build, buy, price, quote, sell, route } from "./sim";
+import { alignment, itinerary } from "./alignment.js";
+import { build, buy, price, plan, sell, route } from "./sim";
 import { icon, money, $ } from "./ui";
 import { position } from "./traffic";
 const tools = [
@@ -20,7 +20,8 @@ export function company({
   files,
   inspect,
 }) {
-  let bend = 0,
+  let conflict = false,
+    bend = 0,
     mode = "road",
     active = "",
     start,
@@ -39,6 +40,7 @@ export function company({
   hint.id = "hint";
   hint.className = "glass";
   hint.hidden = true;
+  hint.classList.remove("conflict");
   const goal = document.createElement("button");
   goal.id = "goal";
   goal.className = "glass";
@@ -50,9 +52,11 @@ export function company({
     timer = setTimeout(() => ($("#toast").hidden = true), 3200);
   }
   function reset() {
+    conflict = false;
     active = "";
     start = end = undefined;
     hint.hidden = true;
+    hint.classList.remove("conflict");
     document
       .querySelectorAll("nav button,.pin")
       .forEach((el) => el.classList.remove("active", "selected"));
@@ -85,11 +89,11 @@ export function company({
       : "";
     let action = "";
     if (b != null) {
-      const cost = purchasing ? price(mode, passenger) : quote(g, a, b, mode);
+      const cost = purchasing ? price(mode, passenger) : 0;
       action =
         (purchasing
           ? ""
-          : '<label>Изгиб <input id="bend" type="range" min="-32" max="32" step="1" value="0"></label><span id="distance"></span>') +
+          : '<label>Изгиб <input id="bend" type="range" min="-32" max="32" step="1" value="0"></label><button id="autoBend" title="Подобрать свободный изгиб">Автоподбор</button><span id="distance"></span>') +
         `<button id="confirm" class="primary">${purchasing ? vehicle : "Построить"} · ${money(cost)}</button>`;
     }
     hint.innerHTML =
@@ -99,21 +103,32 @@ export function company({
       `<button id="cancel">${icon("X", 17)}</button>`;
     $("#cancel").onclick = close;
     if ($("#bend")) {
-      const refreshCost = () => {
-        bend = +$("#bend").value / 100;
+      const refreshCost = (auto = false) => {
+        const slider = $("#bend"),
+          confirm = $("#confirm");
+        bend = auto ? 0 : +slider.value / 100;
         try {
-          const cost = quote(g, a, b, mode, bend);
-          $("#distance").textContent =
-            length(alignment(g, { a, b, bend })).toFixed(1) + " ед.";
-          $("#confirm").textContent = "Построить · " + money(cost);
-          $("#confirm").disabled = false;
-        } catch (err) {
-          $("#distance").textContent = err.message;
-          $("#confirm").disabled = true;
+          const proposal = plan(g, a, b, mode, auto ? undefined : bend);
+          bend = proposal.link.bend;
+          conflict = false;
+          $("#distance").textContent = proposal.distance.toFixed(1) + " ед.";
+          confirm.textContent = "Построить · " + money(proposal.cost);
+          confirm.disabled = proposal.cost > g.balance;
+          if (confirm.disabled)
+            $("#distance").textContent = "Недостаточно средств";
+        } catch (error) {
+          conflict = true;
+          $("#distance").textContent = error.message;
+          confirm.disabled = true;
+          confirm.textContent = "Построить";
         }
+        slider.value = Math.round(bend * 100);
+        hint.classList.toggle("conflict", conflict);
+        $("#autoBend").classList.toggle("active", auto && !conflict);
       };
-      $("#bend").oninput = refreshCost;
-      refreshCost();
+      $("#bend").oninput = () => refreshCost();
+      $("#autoBend").onclick = () => refreshCost(true);
+      refreshCost(true);
     }
     if (purchasing) {
       $("#byRoad").onclick = () => planning(key, a, b, "road");
@@ -252,5 +267,16 @@ export function company({
       return null;
     }
   }
-  return { select, reset, update, toast, planning, path, stop };
+  return {
+    select,
+    reset,
+    update,
+    toast,
+    planning,
+    path,
+    stop,
+    get conflict() {
+      return conflict;
+    },
+  };
 }

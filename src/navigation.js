@@ -49,7 +49,7 @@ export function navigation(g, v, business) {
     overlay.strokeStyle = "#003d42aa";
     overlay.stroke();
     overlay.setLineDash([14, 7]);
-    overlay.strokeStyle = "#49ffe3";
+    overlay.strokeStyle = business.conflict ? "#ff6559" : "#49ffe3";
     overlay.lineWidth = 5;
     overlay.stroke();
   }

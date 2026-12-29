@@ -1,3 +1,4 @@
+import { construction } from "./planning.js";
 import { alignment, segment, length as distance } from "./alignment.js";
 import { compact, archivedBalance } from "./finance.js";
 // Fixed-step simulation. Coordinates use world units, money uses integer roubles.
@@ -106,11 +107,13 @@ function endpoints(game, a, b, mode) {
   );
 }
 
-export function quote(game, a, b, mode, bend = 0) {
+export function plan(game, a, b, mode, bend) {
   endpoints(game, a, b, mode);
-  return Math.ceil(
-    distance(alignment(game, { a, b, bend })) * (mode === "road" ? 3500 : 8000),
-  );
+  requireState(!connected(game, a, b, mode), "Этот участок уже построен");
+  return construction(game, a, b, mode, bend);
+}
+export function quote(game, a, b, mode, bend) {
+  return plan(game, a, b, mode, bend).cost;
 }
 
 export function price(mode, passenger) {
@@ -127,11 +130,9 @@ function connected(game, a, b, mode) {
   );
 }
 
-export function build(game, a, b, mode, bend = 0) {
-  const cost = quote(game, a, b, mode, bend);
-  requireState(!connected(game, a, b, mode), "Этот участок уже построен");
+export function build(game, a, b, mode, bend) {
+  const { link, cost } = plan(game, a, b, mode, bend);
   requireState(game.balance >= cost, "Недостаточно средств на строительство");
-  const link = { a, b, mode, bend };
   game.links.push(link);
   book(
     game,

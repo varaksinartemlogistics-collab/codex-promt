@@ -49,6 +49,18 @@ try {
     console.log(selector);
     return page.locator(selector).dispatchEvent("click");
   };
+  await click("#rail");
+  await click('[data-site="3"]');
+  await click('[data-site="0"]');
+  const bypass = await page.locator("#bend").inputValue();
+  assert.notEqual(bypass, "0");
+  await page.locator("#bend").fill("0");
+  assert.equal(await page.locator("#confirm").isDisabled(), true);
+  await page.screenshot({ path: "artifacts/conflict.png" });
+  await click("#autoBend");
+  assert.equal(await page.locator("#bend").inputValue(), bypass);
+  assert.equal(await page.locator("#confirm").isEnabled(), true);
+  await click("#cancel");
   for (let i = 0; i < 3; i++) {
     await click("#goal");
     if (i === 0) await page.locator("#bend").fill("13");

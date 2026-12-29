@@ -21,10 +21,25 @@ const g = restored || newGame(1950);
 let traffic,
   tracks,
   dirty = true;
+function removeModel(group) {
+  const resources = new Set();
+  group.traverse((obj) => {
+    if (obj.geometry) resources.add(obj.geometry);
+    if (obj.material) resources.add(obj.material);
+    if (obj.isInstancedMesh) obj.dispose();
+  });
+  group.removeFromParent();
+  resources.forEach((r) => r.dispose());
+}
 function init() {
   createWorld(v.scene, g.seed, g.sites);
-  createSites(v.scene, g.sites, g.seed);
-  tracks = network(v, g);
+  let towns;
+  const extend = network(v, g);
+  tracks = () => {
+    if (towns) removeModel(towns);
+    towns = createSites(v.scene, g.sites, g.seed, g.links);
+    extend();
+  };
   tracks();
   traffic = createTraffic(v.scene, g);
   dirty = true;
@@ -35,17 +50,8 @@ function replace(next) {
   close();
   time(0);
   v.reset();
-  const resources = new Set();
-  for (const child of [...v.scene.children]) {
-    if (child.isLight) continue;
-    child.traverse((obj) => {
-      if (obj.geometry) resources.add(obj.geometry);
-      if (obj.material) resources.add(obj.material);
-      if (obj.isInstancedMesh) obj.dispose();
-    });
-    v.scene.remove(child);
-  }
-  resources.forEach((r) => r.dispose());
+  for (const child of [...v.scene.children])
+    if (!child.isLight) removeModel(child);
   Object.keys(g).forEach((k) => delete g[k]);
   Object.assign(g, next);
   init();

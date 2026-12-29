@@ -437,3 +437,13 @@ input {
   opacity: 0.5;
   cursor: default;
 }
+#hint.conflict #distance {
+  color: #ffb5a9;
+}
+#hint.conflict #confirm {
+  background: #baa99f;
+}
+#autoBend:not(.active) {
+  color: var(--cyan);
+  border: 1px solid var(--edge);
+}
