@@ -1,0 +1,118 @@
+import {build,buy,price,quote,sell,route,recipes} from './sim'
+import {icon,money,$} from './ui'
+import {position} from './traffic'
+const tools=[
+ ['road','Milestone','Дороги'],['rail','TrainFront','Железная дорога'],['new','Route','Маршруты'],['fleet','Truck','Транспорт'],['stats','ChartPie','Финансы'],['files','Save','Сохранения']
+]
+export function company({g,v,openPanel,close,live,tracks,files,inspect}){
+ let mode='road',active='',start,end,following,timer
+ const names=g.sites.map(s=>s.name)
+ const nav=$('nav')
+ nav.innerHTML=tools.map(([key,pic,text])=>`<button id="${key}">${icon(pic,23)}${text}</button>`).join('')
+ const hint=document.createElement('div')
+ hint.id='hint';hint.className='glass';hint.hidden=true
+ const goal=document.createElement('button')
+ goal.id='goal';goal.className='glass'
+ $('#ui').append(hint,goal)
+ function toast(message){
+ clearTimeout(timer)
+ $('#toast').textContent=message;$('#toast').hidden=false
+ timer=setTimeout(()=>$('#toast').hidden=true,3200)
+ }
+ function reset(){
+ active='';start=end=undefined
+ hint.hidden=true
+ document.querySelectorAll('nav button,.pin').forEach(el=>el.classList.remove('active','selected'))
+ }
+ function planning(key,a,b,kind=mode){
+ close()
+ active=key;start=a;end=b;mode=key==='new'?kind:key
+ $('#'+key).classList.add('active')
+ $('#labels').hidden=false
+ for(const n of [a,b])if(n!=null)$('[data-site="'+n+'"]').classList.add('selected')
+ hint.hidden=false
+ const purchasing=key==='new'
+ const passenger=g.sites[a]?.type==='city'&&g.sites[b]?.type==='city'
+ const vehicle=mode==='road'?(passenger?'Автобус':'Грузовик'):(passenger?'Пассажирский поезд':'Грузовой поезд')
+ const selectors=purchasing?`<button id="byRoad" class="${mode==='road'?'active':''}">Авто</button><button id="byRail" class="${mode==='rail'?'active':''}">Поезд</button>`:''
+ let action=''
+ if(b!=null){
+ const cost=purchasing?price(mode,passenger):quote(g,a,b,mode)
+ action=`<button id="confirm" class="primary">${purchasing?vehicle:'Построить'} · ${money(cost)}</button>`
+ }
+ hint.innerHTML=selectors+`<span>${a==null?'Выберите точку отправления':names[a]+' → '+(names[b]||'выберите назначение')}</span>`+action+`<button id="cancel">${icon('X',17)}</button>`
+ $('#cancel').onclick=close
+ if(purchasing){
+ $('#byRoad').onclick=()=>planning(key,a,b,'road')
+ $('#byRail').onclick=()=>planning(key,a,b,'rail')
+ }
+ if(b!=null)$('#confirm').onclick=()=>{
+ try{
+ if(purchasing){
+ const line=buy(g,a,b,mode)
+ close();update();toast('Линия №'+line.id+' открыта · '+line.cargo)
+ }else{
+ build(g,a,b,mode);tracks()
+ planning('new',a,b,mode)
+ }
+ }catch(err){toast(err.message)}
+ }
+ }
+ function select(i){
+ if(!active)return inspect(i)
+ if(start==null||end!=null||i===start)planning(active,i)
+ else planning(active,start,i)
+ }
+ function fleet(){
+ openPanel('Транспорт',g.lines.map(l=>`<section><b>№${l.id} · ${l.cargo} · ${l.mode==='road'?'Авто':'Поезд'}</b><p>${l.path.map(n=>names[n]).join(' → ')}</p><p id="line${l.id}"></p><button data-watch="${l.id}">${icon('Eye',16)}Следить</button><button data-sell="${l.id}">${l.selling?'После рейса':'Продать'}</button></section>`).join('')||'<p>Парк пуст. Выберите «Маршруты», вид транспорта и две связанные станции.</p>')
+ live(()=>{
+ if($('#panel').querySelectorAll('section').length!==g.lines.length)return fleet()
+ for(const l of g.lines)$('#line'+l.id).textContent=`${l.wait?'Остановка':l.returning?'Обратно':'В пути'} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}`
+ })
+ $('#panel').querySelectorAll('[data-watch]').forEach(el=>el.onclick=()=>{
+ following=g.lines.find(l=>l.id===+el.dataset.watch)
+ v.camera.zoom=3;close();toast('Обзор карты или Esc — выйти из слежения')
+ })
+ $('#panel').querySelectorAll('[data-sell]').forEach(el=>el.onclick=()=>{
+ const id=+el.dataset.sell,l=g.lines.find(l=>l.id===id)
+ if(!l||l.selling)return
+ el.textContent='За '+money(price(l.mode,l.passenger)*.6)+'?'
+ el.onclick=()=>{sell(g,id);fleet()}
+ })
+ }
+ $('#fleet').onclick=fleet
+ $('#road').onclick=()=>planning('road')
+ $('#rail').onclick=()=>planning('rail')
+ $('#new').onclick=()=>planning('new')
+ $('#stats').onclick=$('#funds').onclick
+ $('#files').onclick=files
+ const stop=()=>following=null;goal.addEventListener('click',stop)
+ $('#home').addEventListener('click',stop)
+ $('#map').addEventListener('pointerdown',stop)
+ addEventListener('keydown',e=>{if(['Escape','KeyW','KeyS','KeyA','KeyD'].includes(e.code))stop()})
+ let previousGoal
+ function update(){
+ if(following&&g.lines.includes(following)){
+ const p=position(g,following)
+ v.center.set(p.x,0,p.z)
+ }
+ const tasks=[[1,2,'Доставьте камень на завод'],[2,0,'Отправьте кирпич в Берёзов'],[0,3,'Свяжите города автобусом']]
+ const i=tasks.findIndex(([a,b])=>!g.lines.some(l=>l.a===a&&l.b===b))
+ const done=tasks.every(([a,b])=>g.lines.some(l=>l.a===a&&l.b===b&&l.trips))
+ const stage=done?4:i<0?3:i
+ if(stage!==previousGoal){
+ previousGoal=stage
+ const [a,b,text]=tasks[stage]||[null,null,done?'Первая сеть запущена':'Дождитесь первых рейсов']
+ goal.innerHTML=icon(done?'Check':'Goal',24)+`<span><small>ПЕРВЫЕ ПЕРЕВОЗКИ · ${Math.min(stage,3)}/3</small>${text}</span>`+icon('ChevronRight',16)
+ goal.onclick=()=>{
+ if(stage>=3)return fleet()
+ v.reset()
+ for(const kind of ['road','rail']){
+ try{route(g,a,b,kind);return planning('new',a,b,kind)}catch{}
+ }
+ planning('road',a,b)
+ }
+ }
+ }
+ return {select,reset,update,toast,planning}
+}

@@ -1,8 +1,9 @@
 import * as T from 'three'
 export function view(canvas){
- const renderer=new T.WebGLRenderer({canvas,antialias:true})
- renderer.setPixelRatio(Math.min(1.5,devicePixelRatio))
- renderer.shadowMap.enabled=true
+ const low=new URLSearchParams(location.search).has('low')
+ const renderer=new T.WebGLRenderer({canvas,antialias:!low})
+ renderer.setPixelRatio(low?.7:Math.min(1.5,devicePixelRatio))
+ renderer.shadowMap.enabled=!low
  renderer.shadowMap.type=T.PCFSoftShadowMap
  renderer.shadowMap.autoUpdate=false
  renderer.shadowMap.needsUpdate=true
@@ -57,7 +58,7 @@ export function view(canvas){
  pan((held('D')-held('A'))*speed,(held('S')-held('W'))*speed)
  camera.position.setFromSphericalCoords(145,Math.PI/2-tilt,yaw).add(center)
  camera.lookAt(center);camera.updateProjectionMatrix()
- const key=[camera.zoom,center.x,center.z,yaw,tilt,innerWidth,innerHeight].join(","); if(dirty||lastView!==key||renderer.shadowMap.needsUpdate){ renderer.render(scene,camera);lastView=key }
+ const key=[camera.zoom,center.x,center.z,yaw,tilt,innerWidth,innerHeight].join(","); if(dirty||lastView!==key||renderer.shadowMap.needsUpdate){ renderer.render(scene,camera);renderer.shadowMap.needsUpdate=false;lastView=key }
  }
  return {renderer,scene,camera,draw,reset,zoom,center,get yaw(){return yaw}}
 }

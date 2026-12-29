@@ -32,3 +32,33 @@ nav:empty{display:none}
 nav button{flex-direction:column;min-width:84px;font-size:12px;gap:5px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:128px;padding:12px 20px;text-align:center;pointer-events:none}
 [hidden]{display:none!important}
+#goal,#hint{position:fixed;display:flex;align-items:center;gap:12px}
+#goal{top:90px;left:20px;text-align:left;padding:13px 15px;font-size:13px}
+#goal svg:first-child,small{color:var(--cyan)}
+small{display:block;font-size:10px;letter-spacing:1.3px;margin-bottom:3px}
+#hint{bottom:116px;left:50%;transform:translateX(-50%);padding:10px 12px;white-space:nowrap;max-width:96vw;flex-wrap:wrap;width:max-content;justify-content:center}
+#toast{bottom:185px;z-index:6}
+nav svg{color:#8fede6}nav .active svg{color:inherit}
+section{padding:10px 0;border-top:1px solid var(--edge)}
+section button:not(.primary){color:var(--cyan)}
+input{padding:10px;width:55%;background:#0003;color:white;border:1px solid var(--edge);border-radius:8px;margin-right:8px}
+@media(max-width:980px){
+ .brand{font-size:0;padding:5px;gap:2px}.brand svg{width:24px}
+ header{inset:8px 8px auto}header>*{height:46px}
+ #funds{font-size:13px;padding:8px}.time{gap:1px;font-size:12px}
+ #goal{left:8px;top:64px;font-size:12px;padding:8px}
+ nav{bottom:10px;max-width:99vw;gap:0}nav button{min-width:0;font-size:11px}
+ .pin span{display:none}.city span{display:block}.pin{padding:5px}
+ .controls{right:7px;bottom:104px}
+}
+@media(max-width:660px){
+ header{flex-wrap:wrap}.time{margin-left:auto}
+ #funds{position:absolute;top:50px;right:0;height:32px}
+ #goal{max-width:49vw;gap:5px;font-size:10px}#goal svg{display:none}small{font-size:8px}
+ .brand>svg,.time>svg,.time i,#funds i,#profit,#funds svg:nth-of-type(2){display:none}
+ .time{padding:3px}.time button{padding:4px;min-width:26px}
+ nav{width:98vw;justify-content:space-evenly}nav button{padding:5px;font-size:9px;overflow-wrap:anywhere;flex:1}
+ #hint{bottom:90px;white-space:normal;gap:5px;font-size:11px}
+ #panel{right:3vw;top:105px;max-height:calc(100dvh - 211px)}
+ .city span{display:none}
+}

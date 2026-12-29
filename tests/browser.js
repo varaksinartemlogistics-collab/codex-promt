@@ -10,10 +10,18 @@ try{
  const errors=[]
  page.on('pageerror',e=>{errors.push(e.message);console.error(e)})
  page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
- await page.goto(server.resolvedUrls.local[0])
+ await page.goto(server.resolvedUrls.local[0]+'?low')
  await page.locator('#pause').dispatchEvent("click")
  await page.screenshot({path:'artifacts/game.png'})
  await page.locator('[data-site="2"]').click();await page.locator('#info').getByText(/Кирпич/).waitFor()
+ await page.locator('#close').click()
+ const click=selector=>{console.log(selector);return page.locator(selector).dispatchEvent('click')}
+ for(let i=0;i<3;i++){await click('#goal');if(i<2)await click('#confirm');await click('#confirm')}
+ await click('#fleet');assert.equal(await page.locator('section').count(),3);await click('#close')
+ await click('#files');await click('#save1');await page.locator('#load1').waitFor();await click('#close')
+ await click('[data-speed="8"]');await page.waitForFunction(()=>document.querySelector('#goal').textContent.includes('запущена'),null,{timeout:90000});await click('#pause')
+ await page.screenshot({path:'artifacts/network.png'})
+ await click('#files');await click('#load1');await page.locator('#panel').waitFor({state:'hidden'})
  assert.deepEqual(errors,[])
  console.log('Chromium OK')
 }finally{await browser?.close();server.httpServer.close()}

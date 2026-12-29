@@ -1,4 +1,8 @@
 import './style.css'
+import {company} from './company'
+import {library} from './files'
+import {save} from './storage'
+import {createTraffic} from './traffic'
 import {view} from './view'
 import {clock,date} from './clock'
 import {Vector3} from 'three'
@@ -9,16 +13,36 @@ import {network} from './network'
 import {layout,icon,$,money} from './ui'
 const v=view($('#map'))
 const g=newGame(1950)
+let traffic,tracks,dirty=true
+function init(){
 createWorld(v.scene,g.seed,g.sites)
 createSites(v.scene,g.sites,g.seed)
-const tracks=network(v,g)
+tracks=network(v,g)
 tracks()
+traffic=createTraffic(v.scene,g)
+dirty=true
+v.renderer.shadowMap.needsUpdate=true
+}
+init()
+function replace(next){
+ close();time(0);v.reset()
+ const resources=new Set()
+ for(const child of [...v.scene.children]){
+ if(child.isLight)continue
+ child.traverse(obj=>{if(obj.geometry)resources.add(obj.geometry);if(obj.material)resources.add(obj.material);if(obj.isInstancedMesh)obj.dispose()})
+ v.scene.remove(child)
+ }
+ resources.forEach(r=>r.dispose())
+ Object.keys(g).forEach(k=>delete g[k]); Object.assign(g,next)
+ init();advance=clock(()=>step(g))
+ last=performance.now()
+}
 layout(g.sites)
 const pins=[...document.querySelectorAll('.pin')]
 let speed=1,previous=1,last=performance.now(),refresh=()=>{}
-const advance=clock(()=>step(g))
+let advance=clock(()=>step(g))
 const panel=$('#panel')
-function close(){panel.hidden=true;refresh=()=>{}}
+function close(){business.reset();panel.hidden=true;refresh=()=>{}}
 function openPanel(title,html){
  close()
  panel.innerHTML=`<h2>${title}<button id="close">${icon('X')}</button></h2>${html}`
@@ -54,7 +78,13 @@ function inspect(i){
  refresh()
  $('#focus').onclick=()=>{v.center.set(s.x,0,s.z);v.camera.zoom=2.6}
 }
-pins.forEach((pin,i)=>pin.onclick=()=>inspect(i))
+function live(fn){refresh=fn;fn()}
+const files=library({g,openPanel,replace,toast:m=>business.toast(m)})
+const business=company({g,v,openPanel,close,live,tracks:()=>tracks(),files,inspect})
+pins.forEach((pin,i)=>pin.onclick=()=>business.select(i))
+setInterval(()=>{if(speed&&!document.hidden)save('auto',g).catch(e=>business.toast(e.message))},60000)
+let priorTick=-1,priorLines=-1
+last=performance.now()
 const point=new Vector3()
 function frame(now){
  const dt=Math.max(0,now-last)/1000;last=now
@@ -63,7 +93,11 @@ function frame(now){
  $('#balance').textContent=money(g.balance)
  $('#profit').textContent=money(g.lines.reduce((a,l)=>a+l.profit,0))
  refresh()
- v.draw(dt)
+ business.update()
+ const changed=priorLines!==g.lines.length||g.lines.length&&g.tick!==priorTick
+ if(changed||dirty)traffic()
+ v.draw(dt,changed||dirty)
+ priorTick=g.tick;priorLines=g.lines.length;dirty=false
  pins.forEach((pin,i)=>{
  const s=g.sites[i]
  point.set(s.x,3.8,s.z-2.8).project(v.camera)
