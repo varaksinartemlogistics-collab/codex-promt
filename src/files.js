@@ -22,6 +22,7 @@ export function library({ g, openPanel, replace, toast }) {
     };
     async function switchTo(game) {
       await save("auto", g);
+      await save("auto", game);
       replace(game);
       toast("Карта №" + g.seed + " открыта");
     }

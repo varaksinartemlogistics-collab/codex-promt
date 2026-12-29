@@ -389,3 +389,51 @@ input {
     display: none;
   }
 }
+#mini {
+  position: fixed;
+  left: 20px;
+  bottom: 22px;
+  width: 184px;
+  height: 118px;
+  cursor: crosshair;
+  border-radius: 15px;
+  border: 5px solid #142532;
+  outline: 1px solid #fff4;
+  box-shadow: 0 6px 20px #00151d35;
+}
+#preview {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#ui > :not(#preview) {
+  z-index: 1;
+}
+#ui > #panel {
+  z-index: 4;
+}
+#ui > #toast {
+  z-index: 6;
+}
+#ui > #labels .pin {
+  z-index: 1;
+}
+@media (max-width: 1060px) {
+  #mini {
+    display: none;
+  }
+}
+#bend {
+  vertical-align: middle;
+  accent-color: var(--cyan);
+  width: 100px;
+  padding: 0;
+  margin: 0 6px;
+}
+#hint label {
+  color: var(--dim);
+}
+#hint button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

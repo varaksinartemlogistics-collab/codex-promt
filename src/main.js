@@ -1,8 +1,9 @@
 import "./style.css";
+import { navigation } from "./navigation";
 import { report, monthName } from "./finance";
 import { company } from "./company";
 import { library } from "./files";
-import { save } from "./storage";
+import { save, load } from "./storage";
 import { createTraffic } from "./traffic";
 import { view } from "./view";
 import { clock, date } from "./clock";
@@ -13,7 +14,10 @@ import { createSites } from "./sites";
 import { network } from "./network";
 import { layout, icon, $, money } from "./ui";
 const v = view($("#map"));
-const g = newGame(1950);
+const restored = await load("auto").catch(() =>
+  load("auto.bak").catch(() => null),
+);
+const g = restored || newGame(1950);
 let traffic,
   tracks,
   dirty = true;
@@ -82,7 +86,7 @@ $("#pause").onclick = () => time(speed ? 0 : previous);
 document
   .querySelectorAll("[data-speed]")
   .forEach((el) => (el.onclick = () => time(+el.dataset.speed)));
-time(1);
+time(restored ? 0 : 1);
 $("#plus").onclick = () => v.zoom(1.3);
 $("#minus").onclick = () => v.zoom(1 / 1.3);
 $("#home").onclick = v.reset;
@@ -147,6 +151,7 @@ function inspect(i) {
       `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${goods[i]} · ${s.stock}</p>`);
   refresh();
   $("#focus").onclick = () => {
+    business.stop();
     v.center.set(s.x, 0, s.z);
     v.camera.zoom = 2.6;
   };
@@ -171,6 +176,8 @@ const business = company({
   files,
   inspect,
 });
+if (restored) business.toast("Продолжение игры · нажмите ▶ для запуска");
+const drawNav = navigation(g, v, business);
 pins.forEach((pin, i) => (pin.onclick = () => business.select(i)));
 setInterval(() => {
   if (speed && !document.hidden)
@@ -200,6 +207,7 @@ function frame(now) {
     priorLines !== g.lines.length || (g.lines.length && g.tick !== priorTick);
   if (changed || dirty) traffic();
   v.draw(dt, changed || dirty);
+  drawNav();
   priorTick = g.tick;
   priorLines = g.lines.length;
   dirty = false;

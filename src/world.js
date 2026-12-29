@@ -89,6 +89,7 @@ function instances(geometry) {
         mesh.setMatrixAt(i, m);
         mesh.setColorAt(i, c);
       });
+      mesh.userData.clearable = true;
       mesh.castShadow = mesh.receiveShadow = true;
       scene.add(mesh);
     },

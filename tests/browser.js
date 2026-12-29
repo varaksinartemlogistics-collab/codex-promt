@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import { existsSync } from "node:fs";
@@ -33,12 +34,24 @@ try {
     .getByText(/Кирпич/)
     .waitFor();
   await page.locator("#close").click();
+  await page.locator("#mini").click();
+  await page.locator("#home").click();
+  await page.locator("#rail").click();
+  await page.locator('[data-site="1"]').click();
+  await page.locator('[data-site="2"]').click();
+  await page.locator("#preview").waitFor();
+  const straight = await page.locator("#confirm").textContent();
+  await page.locator("#bend").fill("24");
+  assert.notEqual(await page.locator("#confirm").textContent(), straight);
+  await page.locator("#cancel").click();
+  await page.locator("#preview").waitFor({ state: "hidden" });
   const click = (selector) => {
     console.log(selector);
     return page.locator(selector).dispatchEvent("click");
   };
   for (let i = 0; i < 3; i++) {
     await click("#goal");
+    if (i === 0) await page.locator("#bend").fill("13");
     if (i < 2) await click("#confirm");
     await click("#confirm");
     await page
@@ -64,6 +77,47 @@ try {
   await click("#files");
   await click("#load1");
   await page.locator("#panel").waitFor({ state: "hidden" });
+  await page.reload();
+  await page.locator("#pause.active").waitFor();
+  await page.locator("#fleet").click();
+  assert.equal(await page.locator("section").count(), 3);
+  await click("#close");
+  await click("#rail");
+  await click('[data-site="6"]');
+  await click('[data-site="3"]');
+  await page.locator("#bend").fill("-12");
+  await click("#confirm");
+  await click("#confirm");
+  await click("#new");
+  await click("#byRail");
+  await click('[data-site="3"]');
+  await click('[data-site="6"]');
+  await click("#confirm");
+  await click("#fleet");
+  assert.equal(await page.locator("section").count(), 5);
+  await click('[data-speed="1"]');
+  await page
+    .locator("#panel")
+    .getByText(/Путь занят/)
+    .first()
+    .waitFor({ state: "attached" });
+  await click("#pause");
+  await page.screenshot({ path: "artifacts/rail.png" });
+  await page.close();
+  const file = await browser.newPage();
+  file.on("pageerror", (err) => errors.push(err.message));
+  file.on("request", (req) => {
+    if (/^https?:/.test(req.url())) errors.push(req.url());
+  });
+  await file.context().setOffline(true);
+  await file.setContent(readFileSync("dist/Transport-Empire.html", "utf8"));
+  await file.locator("#pause").dispatchEvent("click");
+  await file.locator("#goal").click();
+  await file.locator("#confirm").click();
+  await file.locator("#confirm").click();
+  await file.locator("#fleet").click();
+  assert.equal(await file.locator("section").count(), 1);
+  await file.close();
   assert.deepEqual(errors, []);
   console.log("Chromium OK");
 } finally {

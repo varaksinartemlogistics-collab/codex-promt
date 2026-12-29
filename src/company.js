@@ -1,4 +1,5 @@
-import { build, buy, price, quote, sell, route, recipes } from "./sim";
+import { alignment, itinerary, length } from "./alignment.js";
+import { build, buy, price, quote, sell, route } from "./sim";
 import { icon, money, $ } from "./ui";
 import { position } from "./traffic";
 const tools = [
@@ -19,7 +20,8 @@ export function company({
   files,
   inspect,
 }) {
-  let mode = "road",
+  let bend = 0,
+    mode = "road",
     active = "",
     start,
     end,
@@ -58,6 +60,7 @@ export function company({
   function planning(key, a, b, kind = mode) {
     close();
     active = key;
+    bend = 0;
     start = a;
     end = b;
     mode = key === "new" ? kind : key;
@@ -83,7 +86,11 @@ export function company({
     let action = "";
     if (b != null) {
       const cost = purchasing ? price(mode, passenger) : quote(g, a, b, mode);
-      action = `<button id="confirm" class="primary">${purchasing ? vehicle : "Построить"} · ${money(cost)}</button>`;
+      action =
+        (purchasing
+          ? ""
+          : '<label>Изгиб <input id="bend" type="range" min="-32" max="32" step="1" value="0"></label><span id="distance"></span>') +
+        `<button id="confirm" class="primary">${purchasing ? vehicle : "Построить"} · ${money(cost)}</button>`;
     }
     hint.innerHTML =
       selectors +
@@ -91,6 +98,23 @@ export function company({
       action +
       `<button id="cancel">${icon("X", 17)}</button>`;
     $("#cancel").onclick = close;
+    if ($("#bend")) {
+      const refreshCost = () => {
+        bend = +$("#bend").value / 100;
+        try {
+          const cost = quote(g, a, b, mode, bend);
+          $("#distance").textContent =
+            length(alignment(g, { a, b, bend })).toFixed(1) + " ед.";
+          $("#confirm").textContent = "Построить · " + money(cost);
+          $("#confirm").disabled = false;
+        } catch (err) {
+          $("#distance").textContent = err.message;
+          $("#confirm").disabled = true;
+        }
+      };
+      $("#bend").oninput = refreshCost;
+      refreshCost();
+    }
     if (purchasing) {
       $("#byRoad").onclick = () => planning(key, a, b, "road");
       $("#byRail").onclick = () => planning(key, a, b, "rail");
@@ -104,7 +128,7 @@ export function company({
             update();
             toast("Линия №" + line.id + " открыта · " + line.cargo);
           } else {
-            build(g, a, b, mode);
+            build(g, a, b, mode, bend);
             tracks();
             planning("new", a, b, mode);
           }
@@ -134,7 +158,7 @@ export function company({
         return fleet();
       for (const l of g.lines)
         $("#line" + l.id).textContent =
-          `${l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути"} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}`;
+          `${l.queuedAt != null ? "Путь занят" : l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути"} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}`;
     });
     $("#panel")
       .querySelectorAll("[data-watch]")
@@ -219,5 +243,14 @@ export function company({
       };
     }
   }
-  return { select, reset, update, toast, planning };
+  function path() {
+    if (end == null) return null;
+    try {
+      if (active !== "new") return alignment(g, { a: start, b: end, bend });
+      return itinerary(g, route(g, start, end, mode), mode);
+    } catch {
+      return null;
+    }
+  }
+  return { select, reset, update, toast, planning, path, stop };
 }

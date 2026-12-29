@@ -1,3 +1,4 @@
+import { itinerary } from "./alignment.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -6,13 +7,16 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 const pitch = 1.86;
 const carCount = 4;
 
+const paths = new WeakMap();
 function sample(game, line, distance) {
-  const { sites } = game;
-  for (let i = 1; i < line.path.length; i++) {
-    const a = sites[line.path[i - 1]],
-      b = sites[line.path[i]];
+  if (!paths.has(line)) paths.set(line, itinerary(game, line.path, line.mode));
+  const points = paths.get(line);
+
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1],
+      b = points[i];
     const length = Math.hypot(b.x - a.x, b.z - a.z);
-    if (distance <= length || i === line.path.length - 1) {
+    if (distance <= length || i === points.length - 1) {
       const dx = (b.x - a.x) / length,
         dz = (b.z - a.z) / length;
       return { x: a.x + distance * dx, z: a.z + distance * dz, dx, dz };
@@ -221,6 +225,8 @@ export function createTraffic(scene, game) {
       const cars = fleet.get(line);
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i];
+        // Waiting trains are held in the station until the route is clear.
+        car.visible = line.queuedAt == null;
         if (car.children.length) car.children[0].visible = line.load > i * 8;
         if (line.mode === "road") {
           const p = lane(game, line);

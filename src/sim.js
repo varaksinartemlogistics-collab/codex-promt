@@ -1,3 +1,4 @@
+import { alignment, segment, length as distance } from "./alignment.js";
 import { compact, archivedBalance } from "./finance.js";
 // Fixed-step simulation. Coordinates use world units, money uses integer roubles.
 const layout = [
@@ -105,9 +106,11 @@ function endpoints(game, a, b, mode) {
   );
 }
 
-export function quote(game, a, b, mode) {
+export function quote(game, a, b, mode, bend = 0) {
   endpoints(game, a, b, mode);
-  return Math.ceil(span(game, a, b) * (mode === "road" ? 3500 : 8000));
+  return Math.ceil(
+    distance(alignment(game, { a, b, bend })) * (mode === "road" ? 3500 : 8000),
+  );
 }
 
 export function price(mode, passenger) {
@@ -124,11 +127,11 @@ function connected(game, a, b, mode) {
   );
 }
 
-export function build(game, a, b, mode) {
-  const cost = quote(game, a, b, mode);
+export function build(game, a, b, mode, bend = 0) {
+  const cost = quote(game, a, b, mode, bend);
   requireState(!connected(game, a, b, mode), "Этот участок уже построен");
   requireState(game.balance >= cost, "Недостаточно средств на строительство");
-  const link = { a, b, mode };
+  const link = { a, b, mode, bend };
   game.links.push(link);
   book(
     game,
@@ -158,7 +161,7 @@ export function route(game, a, b, mode) {
     pending.delete(next);
     for (const i of pending) {
       if (!connected(game, next, i, mode)) continue;
-      const d = distances[next] + span(game, next, i);
+      const d = distances[next] + distance(segment(game, next, i, mode));
       if (d < distances[i]) {
         distances[i] = d;
         previous[i] = next;
@@ -186,7 +189,7 @@ function service(game, a, b, mode, path) {
   const capacity = mode === "road" ? (passenger ? 12 : 8) : passenger ? 36 : 24;
   const length = path
     .slice(1)
-    .reduce((sum, i, j) => sum + span(game, path[j], i), 0);
+    .reduce((sum, i, j) => sum + distance(segment(game, path[j], i, mode)), 0);
   return { a, b, mode, passenger, path, length, capacity, cargo: goods[from] };
 }
 
@@ -255,7 +258,39 @@ function reserved(game, dest) {
   );
 }
 
+// Single track. Reserve the entire route atomically until arrival. A queued
+// service holds no track and no cargo. Oldest request wins, then lowest id.
+export function sharedTrack(first, second) {
+  for (let i = 1; i < first.path.length; i++) {
+    const j = second.path.indexOf(first.path[i - 1]);
+    if (
+      j >= 0 &&
+      (second.path[j + 1] === first.path[i] ||
+        second.path[j - 1] === first.path[i])
+    )
+      return true;
+  }
+  return false;
+}
+function requestTrack(game, line) {
+  line.queuedAt ??= game.tick;
+  for (const other of game.lines) {
+    if (other === line || other.mode !== "rail" || !sharedTrack(line, other))
+      continue;
+    if (
+      !other.wait ||
+      other.queuedAt < line.queuedAt ||
+      (other.queuedAt === line.queuedAt && other.id < line.id)
+    ) {
+      line.wait = 1;
+      return false;
+    }
+  }
+  delete line.queuedAt;
+  return true;
+}
 function depart(game, line) {
+  if (line.mode === "rail" && !requestTrack(game, line)) return;
   const origin = game.sites[line.returning ? line.b : line.a];
   const dest = line.returning ? line.a : line.b;
   if (line.passenger) {
@@ -358,7 +393,8 @@ export function validate(game) {
     }
   });
   const seen = new Set();
-  for (const { a, b, mode } of game.links) {
+  for (const { a, b, mode, bend } of game.links) {
+    alignment(game, { a, b, bend });
     endpoints(game, a, b, mode);
     const key = [mode, Math.min(a, b), Math.max(a, b)].join("/");
     requireState(!seen.has(key));
@@ -392,6 +428,10 @@ export function validate(game) {
         count(l.trips) &&
         Number.isSafeInteger(l.profit),
     );
+    if (l.queuedAt !== undefined)
+      requireState(
+        l.mode === "rail" && l.wait === 1 && count(l.queuedAt, game.tick),
+      );
     if (l.wait)
       requireState(!l.load && l.distance === (l.returning ? l.length : 0));
     if (!l.passenger && l.returning) requireState(!l.load);
