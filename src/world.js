@@ -1,0 +1,355 @@
+import * as THREE from "three";
+
+export const riverWidth = 6;
+export const riverX = (z) =>
+  24 + 2.7 * Math.sin(z * 0.095) + 1.2 * Math.sin(z * 0.23 + 1);
+
+function randomSource(seed) {
+  let n = 2166136261;
+  for (const char of String(seed))
+    n = Math.imul(n ^ char.charCodeAt(0), 16777619);
+  return () => {
+    n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
+    return n / 4294967296;
+  };
+}
+
+// A repeating lattice sampled at several scales keeps forest edges and meadows continuous.
+function makeNoise(random) {
+  const values = Float32Array.from({ length: 65536 }, random);
+  const at = (x, z) => values[(x & 255) + ((z & 255) << 8)];
+  return (x, z) => {
+    const i = Math.floor(x),
+      j = Math.floor(z);
+    const u = THREE.MathUtils.smoothstep(x - i, 0, 1);
+    const v = THREE.MathUtils.smoothstep(z - j, 0, 1);
+    return (
+      (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) +
+      (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v
+    );
+  };
+}
+
+function surface() {
+  const positions = [],
+    colors = [];
+  function point([x, y, z, c]) {
+    positions.push(x, y, z);
+    colors.push(c.r, c.g, c.b);
+  }
+  return {
+    quad(a, b, c, d) {
+      point(a);
+      point(d);
+      point(b);
+      point(b);
+      point(d);
+      point(c);
+    },
+    finish(scene, casts) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute(positions, 3),
+      );
+      geometry.setAttribute(
+        "color",
+        new THREE.Float32BufferAttribute(colors, 3),
+      );
+      geometry.computeVertexNormals();
+      const mesh = new THREE.Mesh(
+        geometry,
+        new THREE.MeshLambertMaterial({ vertexColors: true }),
+      );
+      mesh.receiveShadow = true;
+      mesh.castShadow = casts;
+      scene.add(mesh);
+    },
+  };
+}
+
+function instances(geometry) {
+  const transforms = [],
+    t = new THREE.Object3D();
+  return {
+    add(x, y, z, w, h, d, yaw, color) {
+      t.position.set(x, y, z);
+      t.scale.set(w, h, d);
+      t.rotation.y = yaw;
+      t.updateMatrix();
+      transforms.push([t.matrix.clone(), color]);
+    },
+    finish(scene) {
+      const mesh = new THREE.InstancedMesh(
+        geometry,
+        new THREE.MeshLambertMaterial({ flatShading: true }),
+        transforms.length,
+      );
+      transforms.forEach(([m, c], i) => {
+        mesh.setMatrixAt(i, m);
+        mesh.setColorAt(i, c);
+      });
+      mesh.castShadow = mesh.receiveShadow = true;
+      scene.add(mesh);
+    },
+  };
+}
+
+export function createWorld(scene, seed, sites) {
+  const random = randomSource(seed),
+    noise = makeNoise(random);
+  const pick = (arr) => arr[Math.floor(random() * arr.length)];
+  const color = (hex, shade = 1) => new THREE.Color(hex).multiplyScalar(shade);
+  const ground = surface(),
+    detail = surface();
+  const trees = instances(new THREE.ConeGeometry(1, 1, 7));
+  const crowns = instances(new THREE.DodecahedronGeometry(1));
+  const stems = instances(new THREE.CylinderGeometry(0.7, 1, 1, 5));
+  const rocks = instances(new THREE.IcosahedronGeometry(1));
+  const canopy = (x, z) =>
+    noise(x / 10, z / 10) * 0.68 + noise(x / 4, z / 4) * 0.32;
+  const height = (x, z) => {
+    const edge = Math.max(Math.abs(x) - 64, Math.abs(z) - 44);
+    const shore = Math.abs(x - riverX(z)) - riverWidth / 2;
+    if (shore < 0.05) return -0.42;
+    const rise = THREE.MathUtils.smoothstep(edge, 0, 55);
+    return (
+      rise *
+      Math.max(
+        0,
+        noise(x / 30, z / 30) * 32 +
+          noise(x / 13, z / 13) * 12 +
+          noise(x / 6, z / 6) * 3 -
+          10,
+      ) *
+      THREE.MathUtils.smoothstep(shore, 0, 22)
+    );
+  };
+  function vertex(x, z) {
+    const y = height(x, z);
+    const shore = Math.abs(x - riverX(z)) - riverWidth / 2;
+    let tint = color(0x78ae61).lerp(color(0xc0cb6e), noise(x / 15, z / 15));
+    tint.lerp(
+      color(0x468951),
+      THREE.MathUtils.smoothstep(canopy(x, z), 0.38, 0.79),
+    );
+    tint.lerp(color(0x878d88), THREE.MathUtils.smoothstep(y, 4, 15));
+    tint.lerp(
+      color(0xfafaf7),
+      THREE.MathUtils.smoothstep(y + random() * 3, 22, 25),
+    );
+    tint.lerp(
+      color(0xe4d096),
+      1 - THREE.MathUtils.smoothstep(shore, 0.15, 0.65 + noise(x, z) * 1.3),
+    );
+    return [x, y, z, tint.multiplyScalar(0.92 + random() * 0.16)];
+  }
+
+  // Follow the same river centreline on both banks, with more triangles near water.
+  const row = (z) => {
+    const r = riverX(z);
+    const points = [];
+    function span(start, end, count) {
+      for (let i = 0; i < count; i++)
+        points.push(vertex(start + ((end - start) * i) / count, z));
+    }
+    span(-180, -65, 38);
+    span(-65, r - 5, 85);
+    span(r - 5, r - 3, 5);
+    span(r - 3, r + 3, 1);
+    span(r + 3, r + 5, 5);
+    span(r + 5, 65, 35);
+    span(65, 180, 38);
+    points.push(vertex(180, z));
+    return points;
+  };
+  let previous = row(-180),
+    water;
+  for (let z = -180; z <= 180; z += z < -60 || z >= 60 ? 3 : 1) {
+    const current = row(z);
+    const flow = [-3.1, -2.8, -2.25, -1, 1, 2.25, 2.8, 3.1].map((offset) => {
+      const depth = THREE.MathUtils.smoothstep(Math.abs(offset), 0.5, 3.1);
+      const tint = color(0x198fae)
+        .lerp(color(0x65dad0), depth)
+        .multiplyScalar(0.93 + random() * 0.14);
+      return [riverX(z) + offset, -0.35, z, tint];
+    });
+    if (water) {
+      for (let i = 1; i < flow.length; i++)
+        detail.quad(water[i - 1], water[i], flow[i], flow[i - 1]);
+      for (let i = 1; i < current.length; i++)
+        ground.quad(previous[i - 1], previous[i], current[i], current[i - 1]);
+    }
+    previous = current;
+    water = flow;
+  }
+  ground.finish(scene, true);
+
+  // Thin highlights run along the flow, avoiding the bridge deck even at shallow crossings.
+  for (let i = 0; i < 600; i++) {
+    const z = random() * 116 - 58,
+      offset = (random() - 0.5) * 5.45;
+    const end = z + random() ** 2 * 1.5 + 0.12;
+    const point = (z, dx) => [riverX(z) + offset + dx, -0.341, z, glint];
+    const glint = color(pick([0x96ebe0, 0x68d5da, 0x55c6cb]));
+    detail.quad(
+      point(z, 0),
+      point(z, 0.055),
+      point(end, 0.025),
+      point(end, -0.01),
+    );
+  }
+
+  const links = sites.flatMap((a, i) =>
+    sites.slice(i + 1).map((b) => {
+      const dx = b.x - a.x,
+        dz = b.z - a.z;
+      return { a, dx, dz, len2: dx * dx + dz * dz };
+    }),
+  );
+  const clear = (x, z, margin) => {
+    if (sites.some((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < (6 + margin) ** 2))
+      return false;
+    return !links.some(({ a, dx, dz, len2 }) => {
+      const u = ((x - a.x) * dx + (z - a.z) * dz) / len2;
+      return (
+        u >= 0 &&
+        u <= 1 &&
+        (x - a.x - u * dx) ** 2 + (z - a.z - u * dz) ** 2 < (1.5 + margin) ** 2
+      );
+    });
+  };
+  const fields = [];
+  for (let i = 0; i < 210; i++) {
+    const x = random() * 112 - 56,
+      z = random() * 78 - 39;
+    if (Math.abs(x - 24) < 13 || canopy(x, z) > 0.42) continue;
+    const angle = Math.round(noise(x / 26, z / 26) * 4) * 0.23 - 0.45;
+    const w = 2.8 + random() * 2.55,
+      h = 2.4 + random() * 1.65;
+    const radius = Math.hypot(w, h);
+    if (
+      sites.some((a) => Math.hypot(a.x - x, a.z - z) < radius + 5.5) ||
+      fields.some((f) => Math.hypot(f.x - x, f.z - z) < radius + f.radius)
+    )
+      continue;
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    fields.push({ x, z, radius, c, s, w, h });
+    const point = (u, v, tone) => [
+      x + u * c - v * s,
+      0.009,
+      z + v * c + u * s,
+      tone,
+    ];
+    const crop = pick([
+      0xe7bc56, 0xd7b56b, 0x98b63d, 0xc0c852, 0xecc976, 0xb99055,
+    ]);
+    const second = pick([0xe7bc56, 0x98b63d, 0xc0c852, 0xb99055]);
+    const count = Math.floor(w * 6);
+    const split =
+      w > 3.7 ? Math.floor(count * (0.32 + 0.36 * random())) : count;
+    for (let n = 0; n < count; n++) {
+      const left = w * ((2 * n) / count - 1),
+        right = left + (2 * w) / count;
+      if (n === split) continue;
+      const variety = n < split ? crop : second;
+      const light = color(variety, 1.05 + random() * 0.1),
+        dark = color(variety, 0.69 + random() * 0.13);
+      detail.quad(
+        point(left, -h, light),
+        point(right, -h, dark),
+        point(right, h, dark),
+        point(left, h, light),
+      );
+    }
+  }
+  detail.finish(scene, false);
+
+  for (let i = 0; i < 17500; i++) {
+    const x = (random() - 0.5) * (i < 12500 ? 140 : 250);
+    const z = (random() - 0.5) * (i < 12500 ? 100 : 215);
+    const density = canopy(x, z);
+    const shore = Math.abs(x - riverX(z)) - riverWidth / 2;
+    const y = height(x, z);
+    if (shore < -0.45 || y > 12 || !clear(x, z, 0.38)) continue;
+    if (
+      fields.some(
+        (f) =>
+          Math.abs((x - f.x) * f.c + (z - f.z) * f.s) < f.w + 0.17 &&
+          Math.abs((z - f.z) * f.c - (x - f.x) * f.s) < f.h + 0.17,
+      )
+    )
+      continue;
+    const angle = random() * 6.28;
+    if (shore < 0.75 || random() < 0.019) {
+      const r = random() ** 2 * 0.5 + 0.1;
+      rocks.add(
+        x,
+        y - 0.05,
+        z,
+        r,
+        r * 0.81,
+        r * 1.1,
+        angle,
+        color(pick([0x929482, 0xb7b8ab, 0xa7a391])),
+      );
+      continue;
+    }
+    if (density < 0.51 + random() * 0.14 && random() > 0.012) continue;
+    const size = 0.58 + random() * 0.76;
+    const pine = noise(x / 13 + 20, z / 12) + random() * 0.45 > 0.61;
+    stems.add(
+      x,
+      y + 0.24 * size,
+      z,
+      0.072 * size,
+      1.05 * size,
+      0.072 * size,
+      angle,
+      color(0x684d34),
+    );
+    if (pine) {
+      const tint = color(
+        pick([0x20684e, 0x2d764b, 0x3d7848, 0x195d4c, 0x387c5b]),
+        0.8 + random() * 0.32,
+      );
+      trees.add(
+        x,
+        y + 0.85 * size,
+        z,
+        0.55 * size,
+        1.17 * size,
+        0.55 * size,
+        angle,
+        tint,
+      );
+      trees.add(
+        x,
+        y + 1.38 * size,
+        z,
+        0.41 * size,
+        1.28 * size,
+        0.41 * size,
+        angle + 0.3,
+        tint.clone().multiplyScalar(1.37),
+      );
+    } else {
+      const tint = color(
+        pick([0x619c3d, 0x88af39, 0x4d973e, 0x408940, 0x91b946]),
+        0.85 + random() * 0.3,
+      );
+      crowns.add(
+        x,
+        y + 1.03 * size,
+        z,
+        0.63 * size,
+        0.74 * size,
+        0.63 * size,
+        angle,
+        tint,
+      );
+    }
+  }
+  for (const batch of [trees, crowns, stems, rocks]) batch.finish(scene);
+}

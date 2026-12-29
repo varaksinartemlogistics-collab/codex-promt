@@ -1,18 +1,75 @@
+import './style.css'
 import {view} from './view'
 import {clock,date} from './clock'
-import * as T from 'three'
-const v=view(document.querySelector('#map'))
-v.scene.add(new T.GridHelper(180,36,0x405e60,0x729380))
-let tick=0,speed=1,last=performance.now()
-const advance=clock(()=>tick++)
-const ui=document.querySelector('#ui')
-ui.style.cssText='position:fixed;top:20px;left:20px;background:#102234;color:white;padding:16px;font:18px sans-serif;border-radius:12px'
-ui.innerHTML='Transport Empire · <span></span> <button id="pause">Пауза</button>'
-ui.querySelector('button').onclick=()=>speed=speed?0:1
-function frame(now){
- const dt=(now-last)/1000;last=now
- advance(dt,speed)
- ui.querySelector('span').textContent=date(tick)
- v.draw(dt);requestAnimationFrame(frame)
+import {Vector3} from 'three'
+import {newGame,step} from './sim'
+import {createWorld} from './world'
+import {createSites} from './sites'
+import {network} from './network'
+import {layout,icon,$,money} from './ui'
+const v=view($('#map'))
+const g=newGame(1950)
+createWorld(v.scene,g.seed,g.sites)
+createSites(v.scene,g.sites,g.seed)
+const tracks=network(v,g)
+tracks()
+layout(g.sites)
+const pins=[...document.querySelectorAll('.pin')]
+let speed=1,previous=1,last=performance.now(),refresh=()=>{}
+const advance=clock(()=>step(g))
+const panel=$('#panel')
+function close(){panel.hidden=true;refresh=()=>{}}
+function openPanel(title,html){
+ close()
+ panel.innerHTML=`<h2>${title}<button id="close">${icon('X')}</button></h2>${html}`
+ panel.hidden=false
+ $('#close').onclick=close
 }
+function time(n){
+ speed=n
+ if(n)previous=n
+ document.querySelectorAll('[data-speed]').forEach(el=>el.classList.toggle('active',+el.dataset.speed===speed))
+ $('#pause').classList.toggle('active',!n)
+ $('#pause').innerHTML=icon(n?'Pause':'Play',17)
+}
+$('#pause').onclick=()=>time(speed?0:previous)
+document.querySelectorAll('[data-speed]').forEach(el=>el.onclick=()=>time(+el.dataset.speed))
+time(1)
+$('#plus').onclick=()=>v.zoom(1.3)
+$('#minus').onclick=()=>v.zoom(1/1.3)
+$('#home').onclick=v.reset
+$('#layers').onclick=()=>$('#labels').hidden=!$('#labels').hidden
+$('#menu').onclick=()=>openPanel('Управление','<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p>')
+$('#funds').onclick=()=>openPanel('Финансы',g.ledger.slice(-15).reverse().map(e=>`<p>${e.label} · ${money(e.amount)}</p>`).join(''))
+addEventListener('keydown',e=>{
+ if(e.target.tagName==='INPUT')return
+ if(e.code==='Escape')close()
+ if(e.code==='Space'){e.preventDefault();if(!e.repeat)$('#pause').click()}
+})
+const goods=['Пассажиры','Камень','Кирпич','Пассажиры','Зерно','Мука','Пассажиры','Древесина','Доски']
+function inspect(i){
+ const s=g.sites[i]
+ openPanel(s.name,'<div id="info"></div><button id="focus" class="primary">Показать крупнее</button>')
+ refresh=()=>$('#info').innerHTML=`<p>${s.population?'Жителей · '+s.population:'Принято сырья · '+s.delivered}</p><p>${goods[i]} · ${s.stock}</p>`
+ refresh()
+ $('#focus').onclick=()=>{v.center.set(s.x,0,s.z);v.camera.zoom=2.6}
+}
+pins.forEach((pin,i)=>pin.onclick=()=>inspect(i))
+const point=new Vector3()
+function frame(now){
+ const dt=Math.max(0,now-last)/1000;last=now
+ advance(dt,speed)
+ $('#date').textContent=date(g.tick)
+ $('#balance').textContent=money(g.balance)
+ $('#profit').textContent=money(g.lines.reduce((a,l)=>a+l.profit,0))
+ refresh()
+ v.draw(dt)
+ pins.forEach((pin,i)=>{
+ const s=g.sites[i]
+ point.set(s.x,3.8,s.z-2.8).project(v.camera)
+ pin.style.transform=`translate(${(point.x+1)*innerWidth/2}px,${(1-point.y)*innerHeight/2}px) translate(-50%,-100%)`
+ })
+ requestAnimationFrame(frame)
+}
+document.addEventListener('visibilitychange',()=>{last=performance.now()})
 requestAnimationFrame(frame)

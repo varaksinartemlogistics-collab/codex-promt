@@ -1,0 +1,40 @@
+import * as T from 'three'
+import {riverWidth,riverX} from './world.js'
+export function network(view,game){
+ const box=new T.BoxGeometry()
+ const mat=new T.MeshStandardMaterial()
+ let count=0
+ return ()=>{
+ while(count<game.links.length){
+ const {a,b,mode}=game.links[count++],p=game.sites[a],q=game.sites[b]
+ const dx=q.x-p.x,dz=q.z-p.z,len=Math.hypot(dx,dz),rail=mode==='rail'
+ const parts=[]
+ function beam(x,y,z,w,h,d,color){parts.push({matrix:new T.Matrix4().makeScale(w,h,d).setPosition(x,y,z),color:new T.Color(color)})}
+ beam(len/2,.045,0,len,.09,rail?1.26:1.88,rail?0x767269:0xb8b093)
+ if(rail){
+ for(let x=.15;x<len;x+=.43)beam(x,.11,0,.15,.06,1.05,0x513f36)
+ for(const z of [-.32,.32])beam(len/2,.16,z,len,.065,.072,0xd7d6ce)
+ }else{
+ beam(len/2,.1,0,len,.04,1.62,0x50565d)
+ for(let x=.4;x<len;x+=1.24)beam(x,.125,0,.66,.01,.056,0xfff6cf)
+ for(const z of [-.74,.74])beam(len/2,.125,z,len,.01,.045,0xe5e4d7)
+ }
+ for(let x=.25;x<len;x+=.5){
+ const rx=p.x+x*dx/len,rz=p.z+x*dz/len
+ if(Math.abs(rx-riverX(rz))>riverWidth/2+1)continue
+ beam(x,-.11,0,.51,.28,2,0x86867c)
+ for(const sign of [-1,1]){
+ beam(x,.35,sign*.96,.505,.11,.08,0xb83424)
+ beam(x,.17,sign*.96,.08,.36,.08,0xd6522e)
+ }
+ if(x%3<.5)beam(x,-.63,0,.53,.9,1.65,0xa7a392)
+ }
+ const mesh=new T.InstancedMesh(box,mat,parts.length)
+ parts.forEach(({matrix,color},i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
+ mesh.position.set(p.x,0,p.z);mesh.rotation.y=-Math.atan2(dz,dx)
+ mesh.castShadow=mesh.receiveShadow=true
+ view.scene.add(mesh)
+ view.renderer.shadowMap.needsUpdate=true
+ }
+ }
+}

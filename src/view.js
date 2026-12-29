@@ -50,14 +50,14 @@ export function view(canvas){
  addEventListener('keydown',e=>{if(e.target.tagName!=='INPUT')keys.add(e.code)})
  addEventListener('keyup',e=>keys.delete(e.code))
  addEventListener('blur',()=>keys.clear())
- function draw(dt){
+ let lastView; function draw(dt,dirty=false){
  const held=c=>+keys.has('Key'+c)
  yaw+=(held('E')-held('Q'))*dt
  const speed=dt*32/camera.zoom
  pan((held('D')-held('A'))*speed,(held('S')-held('W'))*speed)
  camera.position.setFromSphericalCoords(145,Math.PI/2-tilt,yaw).add(center)
  camera.lookAt(center);camera.updateProjectionMatrix()
- renderer.render(scene,camera)
+ const key=[camera.zoom,center.x,center.z,yaw,tilt,innerWidth,innerHeight].join(","); if(dirty||lastView!==key||renderer.shadowMap.needsUpdate){ renderer.render(scene,camera);lastView=key }
  }
  return {renderer,scene,camera,draw,reset,zoom,center,get yaw(){return yaw}}
 }

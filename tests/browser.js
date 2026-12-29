@@ -11,8 +11,9 @@ try{
  page.on('pageerror',e=>{errors.push(e.message);console.error(e)})
  page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
  await page.goto(server.resolvedUrls.local[0])
- await page.locator('#pause').click()
+ await page.locator('#pause').dispatchEvent("click")
  await page.screenshot({path:'artifacts/game.png'})
+ await page.locator('[data-site="2"]').click();await page.locator('#info').getByText(/Кирпич/).waitFor()
  assert.deepEqual(errors,[])
  console.log('Chromium OK')
 }finally{await browser?.close();server.httpServer.close()}
