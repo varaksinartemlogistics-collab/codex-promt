@@ -83,3 +83,21 @@ test("no safe corridor leaves the original network playable and unchanged", () =
   g.links.push({ a: 1, b: 0, mode: "rail" });
   assert.deepEqual(migrate(g), g);
 });
+
+test("diverging road bridges at the logging site leave each other's guardrails clear", () => {
+  const g = newGame(1950);
+  g.links.push({ a: 7, b: 8, mode: "road", bend: 0 });
+  const logs = buy(g, 7, 8, "road");
+  const crossing = { a: 7, b: 0, mode: "road", bend: -0.13 };
+  assert.match(inspectPlan(g, crossing), /мосту/);
+  g.links.push(crossing);
+  const next = decode(encode(g));
+  assert.notEqual(next.links.at(-1).bend, crossing.bend);
+  assert.deepEqual(next.lines[0], logs);
+  assert.deepEqual(next.ledger, g.ledger);
+  assert.equal(
+    inspectPlan({ ...next, links: next.links.slice(0, -1) }, next.links.at(-1)),
+    null,
+  );
+  assert.deepEqual(decode(encode(next)), next);
+});

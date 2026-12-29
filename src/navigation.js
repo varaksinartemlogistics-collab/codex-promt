@@ -1,7 +1,7 @@
 import { crossings, closed } from "./crossings.js";
 import { alignment } from "./alignment.js";
 import { Vector3 } from "three";
-import { riverX, riverWidth } from "./world";
+import { riverX, riverWidth } from "./river.js";
 import { position } from "./traffic";
 import { $ } from "./ui";
 export function navigation(g, v, business) {

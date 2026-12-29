@@ -126,6 +126,10 @@ try {
   await click('[data-site="6"]');
   await click('[data-site="3"]');
   await page.locator("#bend").fill("-12");
+  assert.match(
+    await page.locator("#distance").textContent(),
+    /Под вырубку — [1-9]/,
+  );
   await click("#confirm");
   await click("#confirm");
   await click("#new");

@@ -1,9 +1,16 @@
 import { alignment, length } from "./alignment.js";
 import * as T from "three";
-import { riverWidth, riverX } from "./world.js";
+import { onBridge } from "./river.js";
 // Remove complete instances including trunk and crown at a shared (x,z).
 // Reapplying links on load reconstructs the same cleared corridor.
 export function clearCorridor(scene, points) {
+  return corridor(scene, points, true);
+}
+export function affectedTrees(scene, points) {
+  return corridor(scene, points, false);
+}
+function corridor(scene, points, remove) {
+  let trees = 0;
   const margin = 2;
   const xs = points.map((p) => p.x),
     zs = points.map((p) => p.z);
@@ -14,7 +21,8 @@ export function clearCorridor(scene, points) {
   const matrix = new T.Matrix4(),
     color = new T.Color();
   for (const mesh of scene.children) {
-    if (!mesh.userData.clearable) continue;
+    if (!mesh.userData.clearable || (!remove && !mesh.userData.trunks))
+      continue;
     const initial = mesh.count;
     for (let i = initial - 1; i >= 0; i--) {
       mesh.getMatrixAt(i, matrix);
@@ -32,6 +40,8 @@ export function clearCorridor(scene, points) {
         );
         if ((x - a.x - t * dx) ** 2 + (z - a.z - t * dz) ** 2 >= margin ** 2)
           continue;
+        if (mesh.userData.trunks) trees++;
+        if (!remove) break;
         mesh.count--;
         if (i !== mesh.count) {
           mesh.getMatrixAt(mesh.count, matrix);
@@ -47,6 +57,7 @@ export function clearCorridor(scene, points) {
       mesh.boundingSphere = null;
     }
   }
+  return trees;
 }
 // Clip each stripe against the other link's oriented footprint. Tests on
 // just the centreline miss long overlaps at shallow angles and at merges.
@@ -256,7 +267,7 @@ export function network(view, game) {
         for (let x = (0.25 - (offset % 0.5) + 0.5) % 0.5; x < len; x += 0.5) {
           const rx = p.x + (x * dx) / len,
             rz = p.z + (x * dz) / len;
-          if (Math.abs(rx - riverX(rz)) > riverWidth / 2 + 1) continue;
+          if (!onBridge(rx, rz)) continue;
           beam(x, -0.11, 0, 0.51, 0.28, 2, 0x86867c);
           for (const sign of [-1, 1]) {
             beam(x, 0.35, sign * 0.96, 0.505, 0.11, 0.08, 0xb83424);

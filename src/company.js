@@ -1,3 +1,4 @@
+import { affectedTrees } from "./network.js";
 import { alignment, itinerary } from "./alignment.js";
 import {
   build,
@@ -112,6 +113,17 @@ export function company({
       `<button id="cancel">${icon("X", 17)}</button>`;
     $("#cancel").onclick = close;
     if ($("#bend")) {
+      let cost, detail, lastBalance;
+      function updateFunds() {
+        lastBalance = g.balance;
+        const short = g.balance < cost;
+        $("#confirm").disabled = conflict || short;
+        $("#distance").textContent = conflict
+          ? detail
+          : short
+            ? "Недостаточно средств"
+            : detail;
+      }
       const refreshCost = (auto = false) => {
         const slider = $("#bend"),
           confirm = $("#confirm");
@@ -120,17 +132,19 @@ export function company({
           const proposal = plan(g, a, b, mode, auto ? undefined : bend);
           bend = proposal.link.bend;
           conflict = false;
-          $("#distance").textContent = proposal.distance.toFixed(1) + " ед.";
+          const trees = affectedTrees(v.scene, alignment(g, proposal.link));
+          detail =
+            proposal.distance.toFixed(1) +
+            " ед." +
+            (trees ? " · Под вырубку — " + trees : " · Без вырубки");
+          cost = proposal.cost;
           confirm.textContent = "Построить · " + money(proposal.cost);
-          confirm.disabled = proposal.cost > g.balance;
-          if (confirm.disabled)
-            $("#distance").textContent = "Недостаточно средств";
         } catch (error) {
           conflict = true;
-          $("#distance").textContent = error.message;
-          confirm.disabled = true;
+          detail = error.message;
           confirm.textContent = "Построить";
         }
+        updateFunds();
         slider.value = Math.round(bend * 100);
         hint.classList.toggle("conflict", conflict);
         $("#autoBend").classList.toggle("active", auto && !conflict);
@@ -138,6 +152,9 @@ export function company({
       $("#bend").oninput = () => refreshCost();
       $("#autoBend").onclick = () => refreshCost(true);
       refreshCost(true);
+      live(() => {
+        if (lastBalance !== g.balance) updateFunds();
+      });
     }
     if (purchasing) {
       $("#byRoad").onclick = () => planning(key, a, b, "road");
@@ -156,7 +173,10 @@ export function company({
           const line = previewService(g, a, b, mode);
           $("#cargo").textContent = line.cargo + " · " + line.capacity;
           const cost = price(mode, passenger);
+          let lastBalance;
           live(() => {
+            if (lastBalance === g.balance) return;
+            lastBalance = g.balance;
             $("#confirm").disabled = cost > g.balance;
             $("#confirm").title =
               cost > g.balance ? "Недостаточно средств" : "";

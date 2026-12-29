@@ -1,3 +1,4 @@
+import { onBridge } from "./river.js";
 import { alignment, length } from "./alignment.js";
 
 export function clearance(point, points) {
@@ -20,6 +21,21 @@ export function clearance(point, points) {
     );
   }
   return nearest;
+}
+
+// Both approaches need space for guardrails beyond the edge of the water.
+export function bridgeConflict(path, other) {
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1],
+      b = path[i];
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.35);
+    for (let j = 0; j <= n; j++) {
+      const x = a.x + ((b.x - a.x) * j) / n,
+        z = a.z + ((b.z - a.z) * j) / n;
+      if (onBridge(x, z, 0.5) && clearance({ x, z }, other) < 2.2) return true;
+    }
+  }
+  return false;
 }
 
 function overlaps(path, other, sharedPair) {
@@ -61,7 +77,13 @@ export function inspectPlan(game, link) {
     const paired =
       (a === other.a && b === other.b) || (a === other.b && b === other.a);
     if (paired && other.mode === mode) return "Этот участок уже построен";
-    if (overlaps(path, alignment(game, other), paired)) {
+    const existing = alignment(game, other);
+    if (
+      !paired &&
+      (bridgeConflict(path, existing) || bridgeConflict(existing, path))
+    )
+      return "На мосту не хватает места";
+    if (overlaps(path, existing, paired)) {
       return other.mode === "road"
         ? "Трасса накладывается на дорогу"
         : "Трасса накладывается на рельсы";
@@ -74,7 +96,15 @@ export function construction(game, a, b, mode, bend) {
   let problem;
   function attempt(value) {
     const link = { a, b, mode, bend: value };
-    const reason = inspectPlan(game, link);
+    let reason;
+    try {
+      reason = inspectPlan(game, link);
+    } catch (error) {
+      if (bend !== undefined) throw error;
+      // An automatic candidate may leave the map on only one side.
+      problem ??= error.message;
+      return null;
+    }
     if (reason) {
       problem ??= reason;
       return null;
