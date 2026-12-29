@@ -423,3 +423,17 @@ input {
     display: none;
   }
 }
+#bend {
+  vertical-align: middle;
+  accent-color: var(--cyan);
+  width: 100px;
+  padding: 0;
+  margin: 0 6px;
+}
+#hint label {
+  color: var(--dim);
+}
+#hint button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

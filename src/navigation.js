@@ -1,3 +1,4 @@
+import { alignment } from "./alignment.js";
 import { Vector3 } from "three";
 import { riverX, riverWidth } from "./world";
 import { position } from "./traffic";
@@ -36,8 +37,7 @@ export function navigation(g, v, business) {
     }
     overlay.clearRect(0, 0, innerWidth, innerHeight);
     overlay.beginPath();
-    for (const index of path) {
-      const s = g.sites[index];
+    for (const s of path) {
       point.set(s.x, 0.32, s.z).project(v.camera);
       overlay.lineTo(
         ((point.x + 1) * innerWidth) / 2,
@@ -66,7 +66,7 @@ export function navigation(g, v, business) {
     ctx.stroke();
     for (const l of g.links) {
       ctx.beginPath();
-      for (const n of [l.a, l.b]) ctx.lineTo(g.sites[n].x, g.sites[n].z);
+      for (const p of alignment(g, l)) ctx.lineTo(p.x, p.z);
       ctx.lineWidth = 1.05;
       ctx.strokeStyle = l.mode === "road" ? "#9ebbad" : "#efa874";
       ctx.stroke();

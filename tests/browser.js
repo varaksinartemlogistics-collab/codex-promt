@@ -40,6 +40,9 @@ try {
   await page.locator('[data-site="1"]').click();
   await page.locator('[data-site="2"]').click();
   await page.locator("#preview").waitFor();
+  const straight = await page.locator("#confirm").textContent();
+  await page.locator("#bend").fill("24");
+  assert.notEqual(await page.locator("#confirm").textContent(), straight);
   await page.locator("#cancel").click();
   await page.locator("#preview").waitFor({ state: "hidden" });
   const click = (selector) => {
@@ -48,6 +51,7 @@ try {
   };
   for (let i = 0; i < 3; i++) {
     await click("#goal");
+    if (i === 0) await page.locator("#bend").fill("13");
     if (i < 2) await click("#confirm");
     await click("#confirm");
     await page

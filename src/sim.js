@@ -1,3 +1,4 @@
+import { alignment, segment, length as distance } from "./alignment.js";
 import { compact, archivedBalance } from "./finance.js";
 // Fixed-step simulation. Coordinates use world units, money uses integer roubles.
 const layout = [
@@ -105,9 +106,11 @@ function endpoints(game, a, b, mode) {
   );
 }
 
-export function quote(game, a, b, mode) {
+export function quote(game, a, b, mode, bend = 0) {
   endpoints(game, a, b, mode);
-  return Math.ceil(span(game, a, b) * (mode === "road" ? 3500 : 8000));
+  return Math.ceil(
+    distance(alignment(game, { a, b, bend })) * (mode === "road" ? 3500 : 8000),
+  );
 }
 
 export function price(mode, passenger) {
@@ -124,11 +127,11 @@ function connected(game, a, b, mode) {
   );
 }
 
-export function build(game, a, b, mode) {
-  const cost = quote(game, a, b, mode);
+export function build(game, a, b, mode, bend = 0) {
+  const cost = quote(game, a, b, mode, bend);
   requireState(!connected(game, a, b, mode), "Этот участок уже построен");
   requireState(game.balance >= cost, "Недостаточно средств на строительство");
-  const link = { a, b, mode };
+  const link = { a, b, mode, bend };
   game.links.push(link);
   book(
     game,
@@ -158,7 +161,7 @@ export function route(game, a, b, mode) {
     pending.delete(next);
     for (const i of pending) {
       if (!connected(game, next, i, mode)) continue;
-      const d = distances[next] + span(game, next, i);
+      const d = distances[next] + distance(segment(game, next, i, mode));
       if (d < distances[i]) {
         distances[i] = d;
         previous[i] = next;
@@ -186,7 +189,7 @@ function service(game, a, b, mode, path) {
   const capacity = mode === "road" ? (passenger ? 12 : 8) : passenger ? 36 : 24;
   const length = path
     .slice(1)
-    .reduce((sum, i, j) => sum + span(game, path[j], i), 0);
+    .reduce((sum, i, j) => sum + distance(segment(game, path[j], i, mode)), 0);
   return { a, b, mode, passenger, path, length, capacity, cargo: goods[from] };
 }
 
@@ -358,7 +361,8 @@ export function validate(game) {
     }
   });
   const seen = new Set();
-  for (const { a, b, mode } of game.links) {
+  for (const { a, b, mode, bend } of game.links) {
+    alignment(game, { a, b, bend });
     endpoints(game, a, b, mode);
     const key = [mode, Math.min(a, b), Math.max(a, b)].join("/");
     requireState(!seen.has(key));
