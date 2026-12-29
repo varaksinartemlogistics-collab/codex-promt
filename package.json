@@ -1,0 +1,33 @@
+{
+  "name": "codex-promt",
+  "version": "0.1.0",
+  "description": "",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "dev": "vite",
+    "build": "vite build --base=./",
+    "check": "npm run build && npm test && node tests/browser.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/varaksinartemlogistics-collab/codex-promt.git"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/varaksinartemlogistics-collab/codex-promt/issues"
+  },
+  "homepage": "https://github.com/varaksinartemlogistics-collab/codex-promt#readme",
+  "dependencies": {
+    "@fontsource/manrope": "^6.0.0",
+    "lucide": "^1.96.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^7.3.8"
+  },
+  "private": true
+}

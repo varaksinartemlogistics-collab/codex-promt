@@ -1,0 +1,72 @@
+import { chromium } from "playwright";
+import { preview } from "vite";
+import { existsSync } from "node:fs";
+import assert from "node:assert/strict";
+const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+let browser;
+try {
+  browser = await chromium.launch({
+    executablePath:
+      process.env.CHROMIUM ||
+      (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined),
+    args: ["--enable-unsafe-swiftshader"],
+  });
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  const errors = [];
+  page.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.error(e);
+  });
+  page.on("console", (m) => {
+    if (m.type() === "error") console.error(m.text());
+  });
+  await page.goto(
+    server.resolvedUrls.local[0] + (process.env.HIGH ? "" : "?low"),
+  );
+  await page.locator("#pause").dispatchEvent("click");
+  await page.screenshot({ path: "artifacts/game.png" });
+  await page.locator('[data-site="2"]').click();
+  await page
+    .locator("#info")
+    .getByText(/Кирпич/)
+    .waitFor();
+  await page.locator("#close").click();
+  const click = (selector) => {
+    console.log(selector);
+    return page.locator(selector).dispatchEvent("click");
+  };
+  for (let i = 0; i < 3; i++) {
+    await click("#goal");
+    if (i < 2) await click("#confirm");
+    await click("#confirm");
+    await page
+      .locator("#goal")
+      .getByText(i + 1 + "/3", { exact: false })
+      .waitFor();
+  }
+  await click("#fleet");
+  assert.equal(await page.locator("section").count(), 3);
+  await click("#close");
+  await click("#files");
+  await click("#save1");
+  await page.locator("#load1").waitFor();
+  await click("#close");
+  await click('[data-speed="8"]');
+  await page.waitForFunction(
+    () => document.querySelector("#goal").textContent.includes("запущена"),
+    null,
+    { timeout: 90000 },
+  );
+  await click("#pause");
+  await page.screenshot({ path: "artifacts/network.png" });
+  await click("#files");
+  await click("#load1");
+  await page.locator("#panel").waitFor({ state: "hidden" });
+  assert.deepEqual(errors, []);
+  console.log("Chromium OK");
+} finally {
+  await browser?.close();
+  server.httpServer.close();
+}
