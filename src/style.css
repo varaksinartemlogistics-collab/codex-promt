@@ -437,3 +437,115 @@ input {
   opacity: 0.5;
   cursor: default;
 }
+#hint.conflict #distance {
+  color: #ffb5a9;
+}
+#hint.conflict #confirm {
+  background: #baa99f;
+}
+#autoBend:not(.active) {
+  color: var(--cyan);
+  border: 1px solid var(--edge);
+}
+
+#goal:hover,
+#funds:hover {
+  background: linear-gradient(130deg, #193441fa, #153037f5);
+  border-color: var(--cyan);
+}
+#panel {
+  scrollbar-width: thin;
+  scrollbar-color: #63828a transparent;
+}
+#panel:has(#statement) {
+  width: min(374px, 93vw);
+}
+#statement {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.entry {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  color: var(--dim);
+}
+.entry b {
+  white-space: nowrap;
+  color: white;
+}
+.entry .gain {
+  color: #64ebb4;
+}
+.entry .loss,
+#profit.loss {
+  color: #ff998b;
+}
+.subtotal {
+  margin: 4px 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--edge);
+  color: white;
+}
+#totals {
+  background: #ffffff0b;
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+#totals .subtotal {
+  font-size: 16px;
+  margin-bottom: 0;
+}
+#periods {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #0003;
+  margin: 14px 0 4px;
+}
+#periods button {
+  flex: 1;
+}
+.timeline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 0;
+  text-transform: capitalize;
+}
+.timeline button {
+  color: var(--cyan);
+  font-size: 20px;
+  padding: 0 12px 4px;
+}
+.timeline button:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+#statement summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: var(--cyan);
+}
+#statement details {
+  margin-top: 10px;
+  border-top: 1px solid var(--edge);
+}
+#statement span {
+  overflow-wrap: anywhere;
+}
+#hint.conflict #cargo {
+  color: #ffb5a9;
+}
+#cargo,
+#swap {
+  color: var(--cyan);
+}
+#swap {
+  font-size: 20px;
+  line-height: 1;
+  border: 1px solid var(--edge);
+}

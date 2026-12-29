@@ -1,3 +1,6 @@
+import { blocked } from "./crossings.js";
+import { holdRoad } from "./headway.js";
+import { construction } from "./planning.js";
 import { alignment, segment, length as distance } from "./alignment.js";
 import { compact, archivedBalance } from "./finance.js";
 // Fixed-step simulation. Coordinates use world units, money uses integer roubles.
@@ -106,11 +109,13 @@ function endpoints(game, a, b, mode) {
   );
 }
 
-export function quote(game, a, b, mode, bend = 0) {
+export function plan(game, a, b, mode, bend) {
   endpoints(game, a, b, mode);
-  return Math.ceil(
-    distance(alignment(game, { a, b, bend })) * (mode === "road" ? 3500 : 8000),
-  );
+  requireState(!connected(game, a, b, mode), "Этот участок уже построен");
+  return construction(game, a, b, mode, bend);
+}
+export function quote(game, a, b, mode, bend) {
+  return plan(game, a, b, mode, bend).cost;
 }
 
 export function price(mode, passenger) {
@@ -127,11 +132,9 @@ function connected(game, a, b, mode) {
   );
 }
 
-export function build(game, a, b, mode, bend = 0) {
-  const cost = quote(game, a, b, mode, bend);
-  requireState(!connected(game, a, b, mode), "Этот участок уже построен");
+export function build(game, a, b, mode, bend) {
+  const { link, cost } = plan(game, a, b, mode, bend);
   requireState(game.balance >= cost, "Недостаточно средств на строительство");
-  const link = { a, b, mode, bend };
   game.links.push(link);
   book(
     game,
@@ -175,15 +178,21 @@ export function route(game, a, b, mode) {
   );
 }
 
+export function accepts(from, to) {
+  return (
+    (from === "city" && to === "city") ||
+    (!!recipes[from] && to === "city") ||
+    recipes[to]?.source === from
+  );
+}
+
 function service(game, a, b, mode, path) {
   endpoints(game, a, b, mode);
   const from = game.sites[a].type,
     to = game.sites[b].type;
   const passenger = from === "city" && to === "city";
   requireState(
-    passenger ||
-      (recipes[from] && to === "city") ||
-      recipes[to]?.source === from,
+    accepts(from, to),
     "Нужны два города, сырьё и его завод или завод и город",
   );
   const capacity = mode === "road" ? (passenger ? 12 : 8) : passenger ? 36 : 24;
@@ -193,8 +202,11 @@ function service(game, a, b, mode, path) {
   return { a, b, mode, passenger, path, length, capacity, cargo: goods[from] };
 }
 
+export function previewService(game, a, b, mode) {
+  return service(game, a, b, mode, route(game, a, b, mode));
+}
 export function buy(game, a, b, mode) {
-  const spec = service(game, a, b, mode, route(game, a, b, mode));
+  const spec = previewService(game, a, b, mode);
   const cost = price(mode, spec.passenger);
   requireState(game.balance >= cost, "Недостаточно средств на покупку");
   const line = {
@@ -290,6 +302,10 @@ function requestTrack(game, line) {
   return true;
 }
 function depart(game, line) {
+  if (line.mode === "road" && holdRoad(game, line, line.distance, true)) {
+    line.wait = 1;
+    return;
+  }
   if (line.mode === "rail" && !requestTrack(game, line)) return;
   const origin = game.sites[line.returning ? line.b : line.a];
   const dest = line.returning ? line.a : line.b;
@@ -337,6 +353,19 @@ function arrive(game, line) {
   line.wait = dwell;
 }
 
+export function roadDelay(game, line, next = nextDistance(line)) {
+  if (line.mode !== "road") return "";
+  if (line.wait)
+    return holdRoad(game, line, line.distance, true) ? "Ждёт выезда" : "";
+  if (blocked(game, line, next)) return "Переезд закрыт";
+  return holdRoad(game, line, next) ? "Ждёт проезда" : "";
+}
+function nextDistance(line) {
+  const speed = line.mode === "road" ? 0.35 : 0.5;
+  return line.returning
+    ? Math.max(0, line.distance - speed)
+    : Math.min(line.length, line.distance + speed);
+}
 export function step(game) {
   game.tick++;
   produce(game);
@@ -345,10 +374,9 @@ export function step(game) {
       if (--line.wait === 0) depart(game, line);
       continue;
     }
-    const speed = line.mode === "road" ? 0.35 : 0.5;
-    line.distance = line.returning
-      ? Math.max(0, line.distance - speed)
-      : Math.min(line.length, line.distance + speed);
+    const next = nextDistance(line);
+    if (roadDelay(game, line, next)) continue;
+    line.distance = next;
     if (line.distance === (line.returning ? 0 : line.length))
       arrive(game, line);
   }

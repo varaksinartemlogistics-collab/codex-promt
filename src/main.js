@@ -1,6 +1,7 @@
 import "./style.css";
 import { navigation } from "./navigation";
-import { report, monthName } from "./finance";
+import { report } from "./finance";
+import { statement } from "./statement";
 import { company } from "./company";
 import { library } from "./files";
 import { save, load } from "./storage";
@@ -11,6 +12,7 @@ import { Vector3 } from "three";
 import { newGame, step } from "./sim";
 import { createWorld } from "./world";
 import { createSites } from "./sites";
+import { signals } from "./signals";
 import { network } from "./network";
 import { layout, icon, $, money } from "./ui";
 const v = view($("#map"));
@@ -19,12 +21,33 @@ const restored = await load("auto").catch(() =>
 );
 const g = restored || newGame(1950);
 let traffic,
+  updateSignals,
   tracks,
   dirty = true;
+function removeModel(group) {
+  const resources = new Set();
+  group.traverse((obj) => {
+    if (obj.geometry) resources.add(obj.geometry);
+    if (obj.material) resources.add(obj.material);
+    if (obj.isInstancedMesh) obj.dispose();
+  });
+  group.removeFromParent();
+  resources.forEach((r) => r.dispose());
+}
 function init() {
   createWorld(v.scene, g.seed, g.sites);
-  createSites(v.scene, g.sites, g.seed);
-  tracks = network(v, g);
+  let towns, gates;
+  const extend = network(v, g);
+  tracks = () => {
+    if (towns) removeModel(towns);
+    towns = createSites(v.scene, g.sites, g.seed, g.links);
+    extend();
+    if (gates) removeModel(gates);
+    gates = signals(g);
+    v.scene.add(gates);
+    updateSignals = gates.userData.update;
+    dirty = true;
+  };
   tracks();
   traffic = createTraffic(v.scene, g);
   dirty = true;
@@ -35,17 +58,8 @@ function replace(next) {
   close();
   time(0);
   v.reset();
-  const resources = new Set();
-  for (const child of [...v.scene.children]) {
-    if (child.isLight) continue;
-    child.traverse((obj) => {
-      if (obj.geometry) resources.add(obj.geometry);
-      if (obj.material) resources.add(obj.material);
-      if (obj.isInstancedMesh) obj.dispose();
-    });
-    v.scene.remove(child);
-  }
-  resources.forEach((r) => r.dispose());
+  for (const child of [...v.scene.children])
+    if (!child.isLight) removeModel(child);
   Object.keys(g).forEach((k) => delete g[k]);
   Object.assign(g, next);
   init();
@@ -94,32 +108,11 @@ $("#layers").onclick = () => ($("#labels").hidden = !$("#labels").hidden);
 $("#menu").onclick = () =>
   openPanel(
     "Управление",
-    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p>",
+    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p><small>TRANSPORT EMPIRE · 0.1.1</small>",
   );
 $("#funds").onclick = () => {
   openPanel("Финансы", '<div id="statement"></div>');
-  let previous;
-  live(() => {
-    if (previous === g.ledger.length) return;
-    previous = g.ledger.length;
-    const rows = report(g);
-    const total = rows.reduce((n, r) => n + r.income - r.expenses, 0);
-    $("#statement").innerHTML =
-      `<p>Баланс · ${money(g.balance)}</p><p>Прибыль от перевозок · ${money(total)}</p>
- ${rows
-   .slice(0, 12)
-   .map(
-     (r) =>
-       `<section><b>${monthName(r.month)}</b><p>Выручка · ${money(r.income)}<br>Расходы на рейсы · ${money(r.expenses)}<br>Изменение средств от операций с активами · ${money(r.assets)}</p></section>`,
-   )
-   .join("")}
- <section>Последние операции</section>` +
-      g.ledger
-        .slice(-15)
-        .reverse()
-        .map((e) => `<p>${e.label} · ${money(e.amount)}</p>`)
-        .join("");
-  });
+  live(statement($("#statement"), g));
 };
 addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT") return;
@@ -196,16 +189,19 @@ function frame(now) {
   $("#balance").textContent = money(g.balance);
   if (cachedLength !== g.ledger.length || dirty) {
     cachedLength = g.ledger.length;
-    $("#profit").textContent = money(
-      report(g).reduce((a, r) => a + r.income - r.expenses, 0),
-    );
+    const profit = report(g).reduce((a, r) => a + r.income - r.expenses, 0);
+    $("#profit").textContent = money(profit);
+    $("#profit").classList.toggle("loss", profit < 0);
     $("#profit").title = "Прибыль от перевозок за всё время";
   }
   refresh();
   business.update();
   const changed =
     priorLines !== g.lines.length || (g.lines.length && g.tick !== priorTick);
-  if (changed || dirty) traffic();
+  if (changed || dirty) {
+    traffic();
+    updateSignals();
+  }
   v.draw(dt, changed || dirty);
   drawNav();
   priorTick = g.tick;

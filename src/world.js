@@ -1,8 +1,6 @@
 import * as THREE from "three";
 
-export const riverWidth = 6;
-export const riverX = (z) =>
-  24 + 2.7 * Math.sin(z * 0.095) + 1.2 * Math.sin(z * 0.23 + 1);
+import { riverWidth, riverX } from "./river.js";
 
 function randomSource(seed) {
   let n = 2166136261;
@@ -79,7 +77,7 @@ function instances(geometry) {
       t.updateMatrix();
       transforms.push([t.matrix.clone(), color]);
     },
-    finish(scene) {
+    finish(scene, trunks) {
       const mesh = new THREE.InstancedMesh(
         geometry,
         new THREE.MeshLambertMaterial({ flatShading: true }),
@@ -90,6 +88,7 @@ function instances(geometry) {
         mesh.setColorAt(i, c);
       });
       mesh.userData.clearable = true;
+      mesh.userData.trunks = trunks;
       mesh.castShadow = mesh.receiveShadow = true;
       scene.add(mesh);
     },
@@ -201,25 +200,10 @@ export function createWorld(scene, seed, sites) {
     );
   }
 
-  const links = sites.flatMap((a, i) =>
-    sites.slice(i + 1).map((b) => {
-      const dx = b.x - a.x,
-        dz = b.z - a.z;
-      return { a, dx, dz, len2: dx * dx + dz * dz };
-    }),
-  );
-  const clear = (x, z, margin) => {
-    if (sites.some((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < (6 + margin) ** 2))
-      return false;
-    return !links.some(({ a, dx, dz, len2 }) => {
-      const u = ((x - a.x) * dx + (z - a.z) * dz) / len2;
-      return (
-        u >= 0 &&
-        u <= 1 &&
-        (x - a.x - u * dx) ** 2 + (z - a.z - u * dz) ** 2 < (1.5 + margin) ** 2
-      );
-    });
-  };
+  // Actual corridors are cleared after generation. Future connections
+  // must not cut empty strips through the forest before construction.
+  const insideSite = (x, z) =>
+    sites.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < 7.25 ** 2);
   const fields = [];
   for (let i = 0; i < 210; i++) {
     const x = random() * 112 - 56,
@@ -273,7 +257,7 @@ export function createWorld(scene, seed, sites) {
     const density = canopy(x, z);
     const shore = Math.abs(x - riverX(z)) - riverWidth / 2;
     const y = height(x, z);
-    if (shore < -0.45 || y > 12 || !clear(x, z, 0.38)) continue;
+    if (shore < -0.45 || y > 12 || insideSite(x, z)) continue;
     if (
       fields.some(
         (f) =>
@@ -352,5 +336,6 @@ export function createWorld(scene, seed, sites) {
       );
     }
   }
-  for (const batch of [trees, crowns, stems, rocks]) batch.finish(scene);
+  for (const batch of [trees, crowns, stems, rocks])
+    batch.finish(scene, batch === stems);
 }

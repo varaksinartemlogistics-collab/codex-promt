@@ -1,0 +1,107 @@
+import { segment, length } from "./alignment.js";
+import { center } from "./crossings.js";
+
+const separation = 2.4;
+const dispatch = 4;
+const epsilon = 1e-8;
+
+// Only static path geometry is cached. An in-place distance or direction
+// change elsewhere in this tick must immediately be visible to followers.
+const routes = new WeakMap();
+
+function legs(game, line) {
+  const forward = [],
+    backward = [];
+  let start = 0;
+  for (let i = 1; i < line.path.length; i++) {
+    const from = line.path[i - 1],
+      to = line.path[i];
+    const end =
+      i === line.path.length - 1
+        ? line.length
+        : start + length(segment(game, from, to, "road"));
+    forward.push({ from, to, start, end });
+    backward.unshift({
+      from: to,
+      to: from,
+      start: line.length - end,
+      end: line.length - start,
+    });
+    start = end;
+  }
+  const route = { forward, backward };
+  routes.set(line, route);
+  return route;
+}
+
+function leg(game, line, position) {
+  const route = routes.get(line) ?? legs(game, line);
+  const path = line.returning ? route.backward : route.forward;
+  for (const part of path) if (position < part.end) return part;
+  return path.at(-1);
+}
+
+function progress(line, distance) {
+  const position = center(line, distance);
+  return line.returning ? line.length - position : position;
+}
+
+// Positive means the other centre is in front. Older overlapping vehicles
+// separate deterministically, even after restoring a pre-headway save.
+function ahead(gap, line, other) {
+  return gap > epsilon || (Math.abs(gap) <= epsilon && other.id < line.id);
+}
+
+export function holdRoad(game, line, proposedDistance, departing = false) {
+  if (line.mode !== "road" || game.lines.length < 2) return false;
+  const current = progress(line, line.distance);
+  const next = progress(line, proposedDistance);
+  const lane = leg(game, line, current);
+  const toJunction = lane.end - next;
+  const midLink = !departing && toJunction >= separation;
+  for (const other of game.lines) {
+    if (other === line || other.mode !== "road" || other.wait) continue;
+    // A direct service on another road cannot impede us between stations.
+    // Avoid geometry and progress lookups for the common disjoint case.
+    if (
+      midLink &&
+      other.path.length === 2 &&
+      (other.path[other.returning ? 1 : 0] !== lane.from ||
+        other.path[other.returning ? 0 : 1] !== lane.to)
+    )
+      continue;
+    const position = progress(other, other.distance);
+    const target = leg(game, other, position);
+    if (lane.from === target.to && lane.to === target.from) continue; // opposing lanes
+    if (lane.from === target.from) {
+      const along = position - target.start;
+      // Only dispatch into a clear station exit. Once moving, vehicles
+      // diverging towards different roads are free to leave the junction.
+      if (departing && along - (current - lane.start) < dispatch) return true;
+      if (
+        lane.to === target.to &&
+        ahead(along - (current - lane.start), line, other) &&
+        along - (next - lane.start) < separation
+      )
+        return true;
+    }
+    const remaining = target.end - position;
+    if (departing && target.to === lane.from && remaining < separation)
+      return true;
+    if (toJunction >= separation) continue;
+    // Follow across the boundary between links. On converging roads the
+    // closest approach clears first, then the lower id for equal distances.
+    if (
+      target.from === lane.to &&
+      toJunction + position - target.start < separation
+    )
+      return true;
+    if (
+      target.to === lane.to &&
+      lane.from !== target.from &&
+      ahead(lane.end - current - remaining, line, other)
+    )
+      return true;
+  }
+  return false;
+}

@@ -1,5 +1,16 @@
-import { alignment, itinerary, length } from "./alignment.js";
-import { build, buy, price, quote, sell, route } from "./sim";
+import { affectedTrees } from "./network.js";
+import { alignment, itinerary } from "./alignment.js";
+import {
+  build,
+  buy,
+  price,
+  plan,
+  sell,
+  route,
+  roadDelay,
+  accepts,
+  previewService,
+} from "./sim";
 import { icon, money, $ } from "./ui";
 import { position } from "./traffic";
 const tools = [
@@ -20,7 +31,8 @@ export function company({
   files,
   inspect,
 }) {
-  let bend = 0,
+  let conflict = false,
+    bend = 0,
     mode = "road",
     active = "",
     start,
@@ -50,9 +62,11 @@ export function company({
     timer = setTimeout(() => ($("#toast").hidden = true), 3200);
   }
   function reset() {
+    conflict = false;
     active = "";
     start = end = undefined;
     hint.hidden = true;
+    hint.classList.remove("conflict");
     document
       .querySelectorAll("nav button,.pin")
       .forEach((el) => el.classList.remove("active", "selected"));
@@ -85,11 +99,11 @@ export function company({
       : "";
     let action = "";
     if (b != null) {
-      const cost = purchasing ? price(mode, passenger) : quote(g, a, b, mode);
+      const cost = purchasing ? price(mode, passenger) : 0;
       action =
         (purchasing
-          ? ""
-          : '<label>Изгиб <input id="bend" type="range" min="-32" max="32" step="1" value="0"></label><span id="distance"></span>') +
+          ? '<button id="swap" title="Поменять станции местами" aria-label="Поменять станции местами">⇄</button><span id="cargo"></span>'
+          : '<label>Изгиб <input id="bend" type="range" min="-32" max="32" step="1" value="0"></label><button id="autoBend" title="Подобрать свободный изгиб">Автоподбор</button><span id="distance"></span>') +
         `<button id="confirm" class="primary">${purchasing ? vehicle : "Построить"} · ${money(cost)}</button>`;
     }
     hint.innerHTML =
@@ -99,25 +113,81 @@ export function company({
       `<button id="cancel">${icon("X", 17)}</button>`;
     $("#cancel").onclick = close;
     if ($("#bend")) {
-      const refreshCost = () => {
-        bend = +$("#bend").value / 100;
+      let cost, detail, lastBalance;
+      function updateFunds() {
+        lastBalance = g.balance;
+        const short = g.balance < cost;
+        $("#confirm").disabled = conflict || short;
+        $("#distance").textContent = conflict
+          ? detail
+          : short
+            ? "Недостаточно средств"
+            : detail;
+      }
+      const refreshCost = (auto = false) => {
+        const slider = $("#bend"),
+          confirm = $("#confirm");
+        bend = auto ? 0 : +slider.value / 100;
         try {
-          const cost = quote(g, a, b, mode, bend);
-          $("#distance").textContent =
-            length(alignment(g, { a, b, bend })).toFixed(1) + " ед.";
-          $("#confirm").textContent = "Построить · " + money(cost);
-          $("#confirm").disabled = false;
-        } catch (err) {
-          $("#distance").textContent = err.message;
-          $("#confirm").disabled = true;
+          const proposal = plan(g, a, b, mode, auto ? undefined : bend);
+          bend = proposal.link.bend;
+          conflict = false;
+          const trees = affectedTrees(v.scene, alignment(g, proposal.link));
+          detail =
+            proposal.distance.toFixed(1) +
+            " ед." +
+            (trees ? " · Под вырубку — " + trees : " · Без вырубки");
+          cost = proposal.cost;
+          confirm.textContent = "Построить · " + money(proposal.cost);
+        } catch (error) {
+          conflict = true;
+          detail = error.message;
+          confirm.textContent = "Построить";
         }
+        updateFunds();
+        slider.value = Math.round(bend * 100);
+        hint.classList.toggle("conflict", conflict);
+        $("#autoBend").classList.toggle("active", auto && !conflict);
       };
-      $("#bend").oninput = refreshCost;
-      refreshCost();
+      $("#bend").oninput = () => refreshCost();
+      $("#autoBend").onclick = () => refreshCost(true);
+      refreshCost(true);
+      live(() => {
+        if (lastBalance !== g.balance) updateFunds();
+      });
     }
     if (purchasing) {
       $("#byRoad").onclick = () => planning(key, a, b, "road");
       $("#byRail").onclick = () => planning(key, a, b, "rail");
+      if (b != null) {
+        const from = g.sites[a].type,
+          to = g.sites[b].type;
+        $("#swap").onclick = () => planning(key, b, a, mode);
+        try {
+          if (!accepts(from, to))
+            throw Error(
+              accepts(to, from)
+                ? "Поменяйте станции местами"
+                : "Нет подходящего груза",
+            );
+          const line = previewService(g, a, b, mode);
+          $("#cargo").textContent = line.cargo + " · " + line.capacity;
+          const cost = price(mode, passenger);
+          let lastBalance;
+          live(() => {
+            if (lastBalance === g.balance) return;
+            lastBalance = g.balance;
+            $("#confirm").disabled = cost > g.balance;
+            $("#confirm").title =
+              cost > g.balance ? "Недостаточно средств" : "";
+          });
+        } catch (error) {
+          conflict = true;
+          hint.classList.add("conflict");
+          $("#confirm").disabled = true;
+          $("#cargo").textContent = error.message;
+        }
+      }
     }
     if (b != null)
       $("#confirm").onclick = () => {
@@ -158,7 +228,7 @@ export function company({
         return fleet();
       for (const l of g.lines)
         $("#line" + l.id).textContent =
-          `${l.queuedAt != null ? "Путь занят" : l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути"} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}`;
+          `${l.queuedAt != null ? "Путь занят" : roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}`;
     });
     $("#panel")
       .querySelectorAll("[data-watch]")
@@ -252,5 +322,16 @@ export function company({
       return null;
     }
   }
-  return { select, reset, update, toast, planning, path, stop };
+  return {
+    select,
+    reset,
+    update,
+    toast,
+    planning,
+    path,
+    stop,
+    get conflict() {
+      return conflict;
+    },
+  };
 }
