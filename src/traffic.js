@@ -4,8 +4,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Distances run from A to B even when travelling back. Rail consists are
 // push-pull sets: they reverse without flipping the cars at the platform.
-const pitch = 1.86;
-const carCount = 4;
+import { center, pitch, carCount } from "./crossings.js";
+import { holdRoad } from "./headway.js";
 
 const paths = new WeakMap();
 function sample(game, line, distance) {
@@ -23,12 +23,6 @@ function sample(game, line, distance) {
     }
     distance -= length;
   }
-}
-
-// Reserve space for the whole train between the first and last stops.
-function center(line) {
-  const inset = line.mode === "rail" ? (pitch * carCount) / 2 : 0.82;
-  return inset + line.distance * (1 - (2 * inset) / line.length);
 }
 
 function lane(game, line) {
@@ -227,6 +221,18 @@ export function createTraffic(scene, game) {
         const car = cars[i];
         // Waiting trains are held in the station until the route is clear.
         car.visible = line.queuedAt == null;
+        if (line.mode === "road" && line.wait) {
+          const stop = line.returning ? line.b : line.a;
+          car.visible =
+            !holdRoad(game, line, line.distance, true) &&
+            !game.lines.some(
+              (other) =>
+                other.mode === "road" &&
+                other.wait &&
+                other.id < line.id &&
+                (other.returning ? other.b : other.a) === stop,
+            );
+        }
         if (car.children.length) car.children[0].visible = line.load > i * 8;
         if (line.mode === "road") {
           const p = lane(game, line);

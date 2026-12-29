@@ -11,6 +11,7 @@ import { Vector3 } from "three";
 import { newGame, step } from "./sim";
 import { createWorld } from "./world";
 import { createSites } from "./sites";
+import { signals } from "./signals";
 import { network } from "./network";
 import { layout, icon, $, money } from "./ui";
 const v = view($("#map"));
@@ -19,6 +20,7 @@ const restored = await load("auto").catch(() =>
 );
 const g = restored || newGame(1950);
 let traffic,
+  updateSignals,
   tracks,
   dirty = true;
 function removeModel(group) {
@@ -33,12 +35,17 @@ function removeModel(group) {
 }
 function init() {
   createWorld(v.scene, g.seed, g.sites);
-  let towns;
+  let towns, gates;
   const extend = network(v, g);
   tracks = () => {
     if (towns) removeModel(towns);
     towns = createSites(v.scene, g.sites, g.seed, g.links);
     extend();
+    if (gates) removeModel(gates);
+    gates = signals(g);
+    v.scene.add(gates);
+    updateSignals = gates.userData.update;
+    dirty = true;
   };
   tracks();
   traffic = createTraffic(v.scene, g);
@@ -211,7 +218,10 @@ function frame(now) {
   business.update();
   const changed =
     priorLines !== g.lines.length || (g.lines.length && g.tick !== priorTick);
-  if (changed || dirty) traffic();
+  if (changed || dirty) {
+    traffic();
+    updateSignals();
+  }
   v.draw(dt, changed || dirty);
   drawNav();
   priorTick = g.tick;

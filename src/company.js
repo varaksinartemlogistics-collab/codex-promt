@@ -1,5 +1,5 @@
 import { alignment, itinerary } from "./alignment.js";
-import { build, buy, price, plan, sell, route } from "./sim";
+import { build, buy, price, plan, sell, route, roadDelay } from "./sim";
 import { icon, money, $ } from "./ui";
 import { position } from "./traffic";
 const tools = [
@@ -173,7 +173,7 @@ export function company({
         return fleet();
       for (const l of g.lines)
         $("#line" + l.id).textContent =
-          `${l.queuedAt != null ? "Путь занят" : l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути"} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}`;
+          `${l.queuedAt != null ? "Путь занят" : roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}`;
     });
     $("#panel")
       .querySelectorAll("[data-watch]")
