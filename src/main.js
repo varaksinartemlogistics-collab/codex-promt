@@ -2,7 +2,7 @@ import "./style.css";
 import { report, monthName } from "./finance";
 import { company } from "./company";
 import { library } from "./files";
-import { save } from "./storage";
+import { save, load } from "./storage";
 import { createTraffic } from "./traffic";
 import { view } from "./view";
 import { clock, date } from "./clock";
@@ -13,7 +13,10 @@ import { createSites } from "./sites";
 import { network } from "./network";
 import { layout, icon, $, money } from "./ui";
 const v = view($("#map"));
-const g = newGame(1950);
+const restored = await load("auto").catch(() =>
+  load("auto.bak").catch(() => null),
+);
+const g = restored || newGame(1950);
 let traffic,
   tracks,
   dirty = true;
@@ -82,7 +85,7 @@ $("#pause").onclick = () => time(speed ? 0 : previous);
 document
   .querySelectorAll("[data-speed]")
   .forEach((el) => (el.onclick = () => time(+el.dataset.speed)));
-time(1);
+time(restored ? 0 : 1);
 $("#plus").onclick = () => v.zoom(1.3);
 $("#minus").onclick = () => v.zoom(1 / 1.3);
 $("#home").onclick = v.reset;
@@ -171,6 +174,7 @@ const business = company({
   files,
   inspect,
 });
+if (restored) business.toast("Продолжение игры · нажмите ▶ для запуска");
 pins.forEach((pin, i) => (pin.onclick = () => business.select(i)));
 setInterval(() => {
   if (speed && !document.hidden)

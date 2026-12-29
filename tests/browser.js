@@ -1,3 +1,4 @@
+import {readFileSync} from "node:fs";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import { existsSync } from "node:fs";
@@ -64,6 +65,24 @@ try {
   await click("#files");
   await click("#load1");
   await page.locator("#panel").waitFor({ state: "hidden" });
+  await page.reload();
+  await page.locator("#pause.active").waitFor();
+  await page.locator("#fleet").click();
+  assert.equal(await page.locator("section").count(), 3);
+  await page.close();
+  const file = await browser.newPage();
+  file.on("pageerror", (err) => errors.push(err.message));
+  file.on("request", (req) => {
+    if (/^https?:/.test(req.url())) errors.push(req.url());
+  });
+  await file.context().setOffline(true);
+  await file.setContent(readFileSync("dist/Transport-Empire.html","utf8"));
+  await file.locator("#goal").click();
+  await file.locator("#confirm").click();
+  await file.locator("#confirm").click();
+  await file.locator("#fleet").click();
+  assert.equal(await file.locator("section").count(), 1);
+  await file.close();
   assert.deepEqual(errors, []);
   console.log("Chromium OK");
 } finally {
