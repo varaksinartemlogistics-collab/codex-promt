@@ -1,4 +1,5 @@
 import { validate } from "./sim.js";
+import { separateLegacyLinks } from "./migration.js";
 
 const format = "transport-empire/1";
 const primary = ["auto", "1", "2", "3"];
@@ -31,7 +32,9 @@ export function decode(text) {
   if (file.checksum !== checksum(file.game))
     throw new Error("Нарушена целостность сохранения");
   try {
-    return validate(file.game);
+    const original = validate(file.game);
+    const migrated = separateLegacyLinks(original);
+    return migrated === original ? original : validate(migrated);
   } catch {
     throw new Error("Состояние игры повреждено или несовместимо");
   }
