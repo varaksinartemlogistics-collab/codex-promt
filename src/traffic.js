@@ -225,6 +225,8 @@ export function createTraffic(scene, game) {
       const cars = fleet.get(line);
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i];
+        // Waiting trains are held in the station until the route is clear.
+        car.visible = line.queuedAt == null;
         if (car.children.length) car.children[0].visible = line.load > i * 8;
         if (line.mode === "road") {
           const p = lane(game, line);

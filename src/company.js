@@ -158,7 +158,7 @@ export function company({
         return fleet();
       for (const l of g.lines)
         $("#line" + l.id).textContent =
-          `${l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути"} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}`;
+          `${l.queuedAt != null ? "Путь занят" : l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути"} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}`;
     });
     $("#panel")
       .querySelectorAll("[data-watch]")

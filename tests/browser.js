@@ -81,6 +81,28 @@ try {
   await page.locator("#pause.active").waitFor();
   await page.locator("#fleet").click();
   assert.equal(await page.locator("section").count(), 3);
+  await click("#close");
+  await click("#rail");
+  await click('[data-site="6"]');
+  await click('[data-site="3"]');
+  await page.locator("#bend").fill("-12");
+  await click("#confirm");
+  await click("#confirm");
+  await click("#new");
+  await click("#byRail");
+  await click('[data-site="3"]');
+  await click('[data-site="6"]');
+  await click("#confirm");
+  await click("#fleet");
+  assert.equal(await page.locator("section").count(), 5);
+  await click('[data-speed="1"]');
+  await page
+    .locator("#panel")
+    .getByText(/Путь занят/)
+    .first()
+    .waitFor({ state: "attached" });
+  await click("#pause");
+  await page.screenshot({ path: "artifacts/rail.png" });
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));
@@ -89,6 +111,7 @@ try {
   });
   await file.context().setOffline(true);
   await file.setContent(readFileSync("dist/Transport-Empire.html", "utf8"));
+  await file.locator("#pause").dispatchEvent("click");
   await file.locator("#goal").click();
   await file.locator("#confirm").click();
   await file.locator("#confirm").click();

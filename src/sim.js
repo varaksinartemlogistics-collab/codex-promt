@@ -258,7 +258,39 @@ function reserved(game, dest) {
   );
 }
 
+// Single track. Reserve the entire route atomically until arrival. A queued
+// service holds no track and no cargo. Oldest request wins, then lowest id.
+export function sharedTrack(first, second) {
+  for (let i = 1; i < first.path.length; i++) {
+    const j = second.path.indexOf(first.path[i - 1]);
+    if (
+      j >= 0 &&
+      (second.path[j + 1] === first.path[i] ||
+        second.path[j - 1] === first.path[i])
+    )
+      return true;
+  }
+  return false;
+}
+function requestTrack(game, line) {
+  line.queuedAt ??= game.tick;
+  for (const other of game.lines) {
+    if (other === line || other.mode !== "rail" || !sharedTrack(line, other))
+      continue;
+    if (
+      !other.wait ||
+      other.queuedAt < line.queuedAt ||
+      (other.queuedAt === line.queuedAt && other.id < line.id)
+    ) {
+      line.wait = 1;
+      return false;
+    }
+  }
+  delete line.queuedAt;
+  return true;
+}
 function depart(game, line) {
+  if (line.mode === "rail" && !requestTrack(game, line)) return;
   const origin = game.sites[line.returning ? line.b : line.a];
   const dest = line.returning ? line.a : line.b;
   if (line.passenger) {
@@ -396,6 +428,10 @@ export function validate(game) {
         count(l.trips) &&
         Number.isSafeInteger(l.profit),
     );
+    if (l.queuedAt !== undefined)
+      requireState(
+        l.mode === "rail" && l.wait === 1 && count(l.queuedAt, game.tick),
+      );
     if (l.wait)
       requireState(!l.load && l.distance === (l.returning ? l.length : 0));
     if (!l.passenger && l.returning) requireState(!l.load);
