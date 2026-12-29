@@ -1,109 +1,216 @@
-import './style.css'
-import {company} from './company'
-import {library} from './files'
-import {save} from './storage'
-import {createTraffic} from './traffic'
-import {view} from './view'
-import {clock,date} from './clock'
-import {Vector3} from 'three'
-import {newGame,step} from './sim'
-import {createWorld} from './world'
-import {createSites} from './sites'
-import {network} from './network'
-import {layout,icon,$,money} from './ui'
-const v=view($('#map'))
-const g=newGame(1950)
-let traffic,tracks,dirty=true
-function init(){
-createWorld(v.scene,g.seed,g.sites)
-createSites(v.scene,g.sites,g.seed)
-tracks=network(v,g)
-tracks()
-traffic=createTraffic(v.scene,g)
-dirty=true
-v.renderer.shadowMap.needsUpdate=true
+import "./style.css";
+import { report, monthName } from "./finance";
+import { company } from "./company";
+import { library } from "./files";
+import { save } from "./storage";
+import { createTraffic } from "./traffic";
+import { view } from "./view";
+import { clock, date } from "./clock";
+import { Vector3 } from "three";
+import { newGame, step } from "./sim";
+import { createWorld } from "./world";
+import { createSites } from "./sites";
+import { network } from "./network";
+import { layout, icon, $, money } from "./ui";
+const v = view($("#map"));
+const g = newGame(1950);
+let traffic,
+  tracks,
+  dirty = true;
+function init() {
+  createWorld(v.scene, g.seed, g.sites);
+  createSites(v.scene, g.sites, g.seed);
+  tracks = network(v, g);
+  tracks();
+  traffic = createTraffic(v.scene, g);
+  dirty = true;
+  v.renderer.shadowMap.needsUpdate = true;
 }
-init()
-function replace(next){
- close();time(0);v.reset()
- const resources=new Set()
- for(const child of [...v.scene.children]){
- if(child.isLight)continue
- child.traverse(obj=>{if(obj.geometry)resources.add(obj.geometry);if(obj.material)resources.add(obj.material);if(obj.isInstancedMesh)obj.dispose()})
- v.scene.remove(child)
- }
- resources.forEach(r=>r.dispose())
- Object.keys(g).forEach(k=>delete g[k]); Object.assign(g,next)
- init();advance=clock(()=>step(g))
- last=performance.now()
+init();
+function replace(next) {
+  close();
+  time(0);
+  v.reset();
+  const resources = new Set();
+  for (const child of [...v.scene.children]) {
+    if (child.isLight) continue;
+    child.traverse((obj) => {
+      if (obj.geometry) resources.add(obj.geometry);
+      if (obj.material) resources.add(obj.material);
+      if (obj.isInstancedMesh) obj.dispose();
+    });
+    v.scene.remove(child);
+  }
+  resources.forEach((r) => r.dispose());
+  Object.keys(g).forEach((k) => delete g[k]);
+  Object.assign(g, next);
+  init();
+  advance = clock(() => step(g));
+  last = performance.now();
 }
-layout(g.sites)
-const pins=[...document.querySelectorAll('.pin')]
-let speed=1,previous=1,last=performance.now(),refresh=()=>{}
-let advance=clock(()=>step(g))
-const panel=$('#panel')
-function close(){business.reset();panel.hidden=true;refresh=()=>{}}
-function openPanel(title,html){
- close()
- panel.innerHTML=`<h2>${title}<button id="close">${icon('X')}</button></h2>${html}`
- panel.hidden=false
- $('#close').onclick=close
+layout(g.sites);
+const pins = [...document.querySelectorAll(".pin")];
+let speed = 1,
+  previous = 1,
+  last = performance.now(),
+  refresh = () => {};
+let advance = clock(() => step(g));
+const panel = $("#panel");
+function close() {
+  business.reset();
+  panel.hidden = true;
+  refresh = () => {};
 }
-function time(n){
- speed=n
- if(n)previous=n
- document.querySelectorAll('[data-speed]').forEach(el=>el.classList.toggle('active',+el.dataset.speed===speed))
- $('#pause').classList.toggle('active',!n)
- $('#pause').innerHTML=icon(n?'Pause':'Play',17)
+function openPanel(title, html) {
+  close();
+  panel.innerHTML = `<h2>${title}<button id="close">${icon("X")}</button></h2>${html}`;
+  panel.hidden = false;
+  $("#close").onclick = close;
 }
-$('#pause').onclick=()=>time(speed?0:previous)
-document.querySelectorAll('[data-speed]').forEach(el=>el.onclick=()=>time(+el.dataset.speed))
-time(1)
-$('#plus').onclick=()=>v.zoom(1.3)
-$('#minus').onclick=()=>v.zoom(1/1.3)
-$('#home').onclick=v.reset
-$('#layers').onclick=()=>$('#labels').hidden=!$('#labels').hidden
-$('#menu').onclick=()=>openPanel('Управление','<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p>')
-$('#funds').onclick=()=>openPanel('Финансы',g.ledger.slice(-15).reverse().map(e=>`<p>${e.label} · ${money(e.amount)}</p>`).join(''))
-addEventListener('keydown',e=>{
- if(e.target.tagName==='INPUT')return
- if(e.code==='Escape')close()
- if(e.code==='Space'){e.preventDefault();if(!e.repeat)$('#pause').click()}
-})
-const goods=['Пассажиры','Камень','Кирпич','Пассажиры','Зерно','Мука','Пассажиры','Древесина','Доски']
-function inspect(i){
- const s=g.sites[i]
- openPanel(s.name,'<div id="info"></div><button id="focus" class="primary">Показать крупнее</button>')
- refresh=()=>$('#info').innerHTML=`<p>${s.population?'Жителей · '+s.population:'Принято сырья · '+s.delivered}</p><p>${goods[i]} · ${s.stock}</p>`
- refresh()
- $('#focus').onclick=()=>{v.center.set(s.x,0,s.z);v.camera.zoom=2.6}
+function time(n) {
+  speed = n;
+  if (n) previous = n;
+  document
+    .querySelectorAll("[data-speed]")
+    .forEach((el) =>
+      el.classList.toggle("active", +el.dataset.speed === speed),
+    );
+  $("#pause").classList.toggle("active", !n);
+  $("#pause").innerHTML = icon(n ? "Pause" : "Play", 17);
 }
-function live(fn){refresh=fn;fn()}
-const files=library({g,openPanel,replace,toast:m=>business.toast(m)})
-const business=company({g,v,openPanel,close,live,tracks:()=>tracks(),files,inspect})
-pins.forEach((pin,i)=>pin.onclick=()=>business.select(i))
-setInterval(()=>{if(speed&&!document.hidden)save('auto',g).catch(e=>business.toast(e.message))},60000)
-let priorTick=-1,priorLines=-1
-last=performance.now()
-const point=new Vector3()
-function frame(now){
- const dt=Math.max(0,now-last)/1000;last=now
- advance(dt,speed)
- $('#date').textContent=date(g.tick)
- $('#balance').textContent=money(g.balance)
- $('#profit').textContent=money(g.lines.reduce((a,l)=>a+l.profit,0))
- refresh()
- business.update()
- const changed=priorLines!==g.lines.length||g.lines.length&&g.tick!==priorTick
- if(changed||dirty)traffic()
- v.draw(dt,changed||dirty)
- priorTick=g.tick;priorLines=g.lines.length;dirty=false
- pins.forEach((pin,i)=>{
- const s=g.sites[i]
- point.set(s.x,3.8,s.z-2.8).project(v.camera)
- pin.style.transform=`translate(${(point.x+1)*innerWidth/2}px,${(1-point.y)*innerHeight/2}px) translate(-50%,-100%)`
- })
- requestAnimationFrame(frame)
+$("#pause").onclick = () => time(speed ? 0 : previous);
+document
+  .querySelectorAll("[data-speed]")
+  .forEach((el) => (el.onclick = () => time(+el.dataset.speed)));
+time(1);
+$("#plus").onclick = () => v.zoom(1.3);
+$("#minus").onclick = () => v.zoom(1 / 1.3);
+$("#home").onclick = v.reset;
+$("#layers").onclick = () => ($("#labels").hidden = !$("#labels").hidden);
+$("#menu").onclick = () =>
+  openPanel(
+    "Управление",
+    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p>",
+  );
+$("#funds").onclick = () => {
+  openPanel("Финансы", '<div id="statement"></div>');
+  let previous;
+  live(() => {
+    if (previous === g.ledger.length) return;
+    previous = g.ledger.length;
+    const rows = report(g);
+    const total = rows.reduce((n, r) => n + r.income - r.expenses, 0);
+    $("#statement").innerHTML =
+      `<p>Баланс · ${money(g.balance)}</p><p>Прибыль от перевозок · ${money(total)}</p>
+ ${rows
+   .slice(0, 12)
+   .map(
+     (r) =>
+       `<section><b>${monthName(r.month)}</b><p>Выручка · ${money(r.income)}<br>Расходы на рейсы · ${money(r.expenses)}<br>Изменение средств от операций с активами · ${money(r.assets)}</p></section>`,
+   )
+   .join("")}
+ <section>Последние операции</section>` +
+      g.ledger
+        .slice(-15)
+        .reverse()
+        .map((e) => `<p>${e.label} · ${money(e.amount)}</p>`)
+        .join("");
+  });
+};
+addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.code === "Escape") close();
+  if (e.code === "Space") {
+    e.preventDefault();
+    if (!e.repeat) $("#pause").click();
+  }
+});
+const goods = [
+  "Пассажиры",
+  "Камень",
+  "Кирпич",
+  "Пассажиры",
+  "Зерно",
+  "Мука",
+  "Пассажиры",
+  "Древесина",
+  "Доски",
+];
+function inspect(i) {
+  const s = g.sites[i];
+  openPanel(
+    s.name,
+    '<div id="info"></div><button id="focus" class="primary">Показать крупнее</button>',
+  );
+  refresh = () =>
+    ($("#info").innerHTML =
+      `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${goods[i]} · ${s.stock}</p>`);
+  refresh();
+  $("#focus").onclick = () => {
+    v.center.set(s.x, 0, s.z);
+    v.camera.zoom = 2.6;
+  };
 }
-document.addEventListener('visibilitychange',()=>{last=performance.now()})
-requestAnimationFrame(frame)
+function live(fn) {
+  refresh = fn;
+  fn();
+}
+const files = library({
+  g,
+  openPanel,
+  replace,
+  toast: (m) => business.toast(m),
+});
+const business = company({
+  g,
+  v,
+  openPanel,
+  close,
+  live,
+  tracks: () => tracks(),
+  files,
+  inspect,
+});
+pins.forEach((pin, i) => (pin.onclick = () => business.select(i)));
+setInterval(() => {
+  if (speed && !document.hidden)
+    save("auto", g).catch((e) => business.toast(e.message));
+}, 60000);
+let cachedLength,
+  priorTick = -1,
+  priorLines = -1;
+last = performance.now();
+const point = new Vector3();
+function frame(now) {
+  const dt = Math.max(0, now - last) / 1000;
+  last = now;
+  advance(dt, speed);
+  $("#date").textContent = date(g.tick);
+  $("#balance").textContent = money(g.balance);
+  if (cachedLength !== g.ledger.length || dirty) {
+    cachedLength = g.ledger.length;
+    $("#profit").textContent = money(
+      report(g).reduce((a, r) => a + r.income - r.expenses, 0),
+    );
+    $("#profit").title = "Прибыль от перевозок за всё время";
+  }
+  refresh();
+  business.update();
+  const changed =
+    priorLines !== g.lines.length || (g.lines.length && g.tick !== priorTick);
+  if (changed || dirty) traffic();
+  v.draw(dt, changed || dirty);
+  priorTick = g.tick;
+  priorLines = g.lines.length;
+  dirty = false;
+  pins.forEach((pin, i) => {
+    const s = g.sites[i];
+    point.set(s.x, 3.8, s.z - 2.8).project(v.camera);
+    pin.style.transform = `translate(${((point.x + 1) * innerWidth) / 2}px,${((1 - point.y) * innerHeight) / 2}px) translate(-50%,-100%)`;
+  });
+  requestAnimationFrame(frame);
+}
+document.addEventListener("visibilitychange", () => {
+  last = performance.now();
+});
+requestAnimationFrame(frame);

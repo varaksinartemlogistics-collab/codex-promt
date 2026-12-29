@@ -1,64 +1,391 @@
-@import '@fontsource/manrope/cyrillic-700.css';
-@import '@fontsource/manrope/latin-700.css';
-@import '@fontsource/manrope/cyrillic-800.css';
-@import '@fontsource/manrope/latin-800.css';
-*{box-sizing:border-box}
-:root{font:700 14px Manrope,sans-serif;color:#f5fbff;--cyan:#37e6d3;--dim:#b6c5cc;--edge:rgba(255,255,255,.17)}
-#map{touch-action:none;cursor:grab}#map:active{cursor:grabbing}
-button{color:inherit;font:inherit;cursor:pointer;background:transparent;border:0;padding:8px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:9px}
-svg{flex-shrink:0}
-button:hover{background:#ffffff24}
-button.active,button.primary{color:#092a30;background:var(--cyan)}
-button.primary:hover{background:#9affe8}
-.glass,#toast{background:linear-gradient(130deg,#142332f7,#10202cd9);box-shadow:0 6px 20px #00151d35,inset 0 1px #ffffff12;backdrop-filter:blur(16px);border:1px solid var(--edge);border-radius:16px}
-header{position:fixed;inset:18px 20px auto;display:flex;justify-content:space-between;pointer-events:none}
-header>*{pointer-events:auto;height:56px;display:flex;align-items:center;padding:8px;gap:6px}
-.brand{font-size:18px;letter-spacing:-.7px;font-weight:800;padding-right:19px}
-#menu{margin-right:4px}#funds{padding:0 20px;gap:10px;font-size:16px}
-#funds svg,#profit,.time>svg{color:var(--cyan)}
-i{display:inline-block;width:1px;height:24px;background:var(--edge);margin:0 6px}
-.time{padding-left:16px}.time button{height:34px;min-width:34px}.time b{margin:0 4px;white-space:nowrap}
-.pin{position:fixed;left:0;top:0;padding:6px 10px 6px 8px;font-size:12px;background:#10202ce8;box-shadow:0 2px 6px #0004;border:1px solid #ffffff42;white-space:nowrap;gap:6px;will-change:transform}
-.pin:after{content:'';position:absolute;top:100%;border:5px solid transparent;border-top-color:#162733}
-.pin:hover,.pin.selected{background:#092030;border-color:var(--cyan);z-index:2}
-.pin svg{color:#ffcb78}.farm svg,.forest svg,.sawmill svg,.mill svg{color:#b4ed89}
-.city{font-size:14px;font-weight:800}.city svg{color:var(--cyan)}
-.controls{position:fixed;bottom:22px;right:20px;display:grid;padding:5px;gap:4px}
-#panel{position:fixed;right:20px;top:88px;padding:18px;width:min(338px,93vw);max-height:calc(100dvh - 220px);overflow:auto;z-index:4}
-h2{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px;font-size:18px}
-p{color:var(--dim);line-height:1.6;margin:8px 0}
-nav{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);padding:7px;display:flex;gap:4px}
-nav:empty{display:none}
-nav button{flex-direction:column;min-width:84px;font-size:12px;gap:5px}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:128px;padding:12px 20px;text-align:center;pointer-events:none}
-[hidden]{display:none!important}
-#goal,#hint{position:fixed;display:flex;align-items:center;gap:12px}
-#goal{top:90px;left:20px;text-align:left;padding:13px 15px;font-size:13px}
-#goal svg:first-child,small{color:var(--cyan)}
-small{display:block;font-size:10px;letter-spacing:1.3px;margin-bottom:3px}
-#hint{bottom:116px;left:50%;transform:translateX(-50%);padding:10px 12px;white-space:nowrap;max-width:96vw;flex-wrap:wrap;width:max-content;justify-content:center}
-#toast{bottom:185px;z-index:6}
-nav svg{color:#8fede6}nav .active svg{color:inherit}
-section{padding:10px 0;border-top:1px solid var(--edge)}
-section button:not(.primary){color:var(--cyan)}
-input{padding:10px;width:55%;background:#0003;color:white;border:1px solid var(--edge);border-radius:8px;margin-right:8px}
-@media(max-width:980px){
- .brand{font-size:0;padding:5px;gap:2px}.brand svg{width:24px}
- header{inset:8px 8px auto}header>*{height:46px}
- #funds{font-size:13px;padding:8px}.time{gap:1px;font-size:12px}
- #goal{left:8px;top:64px;font-size:12px;padding:8px}
- nav{bottom:10px;max-width:99vw;gap:0}nav button{min-width:0;font-size:11px}
- .pin span{display:none}.city span{display:block}.pin{padding:5px}
- .controls{right:7px;bottom:104px}
+@import "@fontsource/manrope/cyrillic-700.css";
+@import "@fontsource/manrope/latin-700.css";
+@import "@fontsource/manrope/cyrillic-800.css";
+@import "@fontsource/manrope/latin-800.css";
+* {
+  box-sizing: border-box;
 }
-@media(max-width:660px){
- header{flex-wrap:wrap}.time{margin-left:auto}
- #funds{position:absolute;top:50px;right:0;height:32px}
- #goal{max-width:49vw;gap:5px;font-size:10px}#goal svg{display:none}small{font-size:8px}
- .brand>svg,.time>svg,.time i,#funds i,#profit,#funds svg:nth-of-type(2){display:none}
- .time{padding:3px}.time button{padding:4px;min-width:26px}
- nav{width:98vw;justify-content:space-evenly}nav button{padding:5px;font-size:9px;overflow-wrap:anywhere;flex:1}
- #hint{bottom:90px;white-space:normal;gap:5px;font-size:11px}
- #panel{right:3vw;top:105px;max-height:calc(100dvh - 211px)}
- .city span{display:none}
+:root {
+  font:
+    700 14px Manrope,
+    sans-serif;
+  color: #f5fbff;
+  --cyan: #37e6d3;
+  --dim: #b6c5cc;
+  --edge: rgba(255, 255, 255, 0.17);
+}
+#map {
+  touch-action: none;
+  cursor: grab;
+}
+#map:active {
+  cursor: grabbing;
+}
+button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  padding: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9px;
+}
+svg {
+  flex-shrink: 0;
+}
+button:hover {
+  background: #ffffff24;
+}
+button.active,
+button.primary {
+  color: #092a30;
+  background: var(--cyan);
+}
+button.primary:hover {
+  background: #9affe8;
+}
+.glass,
+#toast {
+  background: linear-gradient(130deg, #142332f7, #10202cd9);
+  box-shadow:
+    0 6px 20px #00151d35,
+    inset 0 1px #ffffff12;
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+}
+header {
+  position: fixed;
+  inset: 18px 20px auto;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+header > * {
+  pointer-events: auto;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  padding: 8px;
+  gap: 6px;
+}
+.brand {
+  font-size: 18px;
+  letter-spacing: -0.7px;
+  font-weight: 800;
+  padding-right: 19px;
+}
+#menu {
+  margin-right: 4px;
+}
+#funds {
+  padding: 0 20px;
+  gap: 10px;
+  font-size: 16px;
+}
+#funds svg,
+#profit,
+.time > svg {
+  color: var(--cyan);
+}
+i {
+  display: inline-block;
+  width: 1px;
+  height: 24px;
+  background: var(--edge);
+  margin: 0 6px;
+}
+.time {
+  padding-left: 16px;
+}
+.time button {
+  height: 34px;
+  min-width: 34px;
+}
+.time b {
+  margin: 0 4px;
+  white-space: nowrap;
+}
+.pin {
+  position: fixed;
+  left: 0;
+  top: 0;
+  padding: 6px 10px 6px 8px;
+  font-size: 12px;
+  background: #10202ce8;
+  box-shadow: 0 2px 6px #0004;
+  border: 1px solid #ffffff42;
+  white-space: nowrap;
+  gap: 6px;
+  will-change: transform;
+}
+.pin:after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  border: 5px solid transparent;
+  border-top-color: #162733;
+}
+.pin:hover,
+.pin.selected {
+  background: #092030;
+  border-color: var(--cyan);
+  z-index: 2;
+}
+.pin svg {
+  color: #ffcb78;
+}
+.farm svg,
+.forest svg,
+.sawmill svg,
+.mill svg {
+  color: #b4ed89;
+}
+.city {
+  font-size: 14px;
+  font-weight: 800;
+}
+.city svg {
+  color: var(--cyan);
+}
+.controls {
+  position: fixed;
+  bottom: 22px;
+  right: 20px;
+  display: grid;
+  padding: 5px;
+  gap: 4px;
+}
+#panel {
+  position: fixed;
+  right: 20px;
+  top: 88px;
+  padding: 18px;
+  width: min(338px, 93vw);
+  max-height: calc(100dvh - 220px);
+  overflow: auto;
+  z-index: 4;
+}
+h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+p {
+  color: var(--dim);
+  line-height: 1.6;
+  margin: 8px 0;
+}
+nav {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px;
+  display: flex;
+  gap: 4px;
+}
+nav:empty {
+  display: none;
+}
+nav button {
+  flex-direction: column;
+  min-width: 84px;
+  font-size: 12px;
+  gap: 5px;
+}
+#toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 128px;
+  padding: 12px 20px;
+  text-align: center;
+  pointer-events: none;
+}
+[hidden] {
+  display: none !important;
+}
+#goal,
+#hint {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#goal {
+  top: 90px;
+  left: 20px;
+  text-align: left;
+  padding: 13px 15px;
+  font-size: 13px;
+}
+#goal svg:first-child,
+small {
+  color: var(--cyan);
+}
+small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 1.3px;
+  margin-bottom: 3px;
+}
+#hint {
+  bottom: 116px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 12px;
+  white-space: nowrap;
+  max-width: 96vw;
+  flex-wrap: wrap;
+  width: max-content;
+  justify-content: center;
+}
+#toast {
+  bottom: 185px;
+  z-index: 6;
+}
+nav svg {
+  color: #8fede6;
+}
+nav .active svg {
+  color: inherit;
+}
+section {
+  padding: 10px 0;
+  border-top: 1px solid var(--edge);
+}
+section button:not(.primary) {
+  color: var(--cyan);
+}
+input {
+  padding: 10px;
+  width: 55%;
+  background: #0003;
+  color: white;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  margin-right: 8px;
+}
+@media (max-width: 980px) {
+  .brand {
+    font-size: 0;
+    padding: 5px;
+    gap: 2px;
+  }
+  .brand svg {
+    width: 24px;
+  }
+  header {
+    inset: 8px 8px auto;
+  }
+  header > * {
+    height: 46px;
+  }
+  #funds {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .time {
+    gap: 1px;
+    font-size: 12px;
+  }
+  #goal {
+    left: 8px;
+    top: 64px;
+    font-size: 12px;
+    padding: 8px;
+  }
+  nav {
+    bottom: 10px;
+    max-width: 99vw;
+    gap: 0;
+  }
+  nav button {
+    min-width: 0;
+    font-size: 11px;
+  }
+  .pin span {
+    display: none;
+  }
+  .city span {
+    display: block;
+  }
+  .pin {
+    padding: 5px;
+  }
+  .controls {
+    right: 7px;
+    bottom: 104px;
+  }
+}
+@media (max-width: 660px) {
+  header {
+    flex-wrap: wrap;
+  }
+  .time {
+    margin-left: auto;
+  }
+  #funds {
+    position: absolute;
+    top: 50px;
+    right: 0;
+    height: 32px;
+  }
+  #goal {
+    max-width: 49vw;
+    gap: 5px;
+    font-size: 10px;
+  }
+  #goal svg {
+    display: none;
+  }
+  small {
+    font-size: 8px;
+  }
+  .brand > svg,
+  .time > svg,
+  .time i,
+  #funds i,
+  #profit,
+  #funds svg:nth-of-type(2) {
+    display: none;
+  }
+  .time {
+    padding: 3px;
+  }
+  .time button {
+    padding: 4px;
+    min-width: 26px;
+  }
+  nav {
+    width: 98vw;
+    justify-content: space-evenly;
+  }
+  nav button {
+    padding: 5px;
+    font-size: 9px;
+    overflow-wrap: anywhere;
+    flex: 1;
+  }
+  #hint {
+    bottom: 90px;
+    white-space: normal;
+    gap: 5px;
+    font-size: 11px;
+  }
+  #panel {
+    right: 3vw;
+    top: 105px;
+    max-height: calc(100dvh - 211px);
+  }
+  .city span {
+    display: none;
+  }
 }
