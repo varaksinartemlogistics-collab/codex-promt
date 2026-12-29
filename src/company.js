@@ -1,5 +1,15 @@
 import { alignment, itinerary } from "./alignment.js";
-import { build, buy, price, plan, sell, route, roadDelay } from "./sim";
+import {
+  build,
+  buy,
+  price,
+  plan,
+  sell,
+  route,
+  roadDelay,
+  accepts,
+  previewService,
+} from "./sim";
 import { icon, money, $ } from "./ui";
 import { position } from "./traffic";
 const tools = [
@@ -40,7 +50,6 @@ export function company({
   hint.id = "hint";
   hint.className = "glass";
   hint.hidden = true;
-  hint.classList.remove("conflict");
   const goal = document.createElement("button");
   goal.id = "goal";
   goal.className = "glass";
@@ -92,7 +101,7 @@ export function company({
       const cost = purchasing ? price(mode, passenger) : 0;
       action =
         (purchasing
-          ? ""
+          ? '<button id="swap" title="Поменять станции местами" aria-label="Поменять станции местами">⇄</button><span id="cargo"></span>'
           : '<label>Изгиб <input id="bend" type="range" min="-32" max="32" step="1" value="0"></label><button id="autoBend" title="Подобрать свободный изгиб">Автоподбор</button><span id="distance"></span>') +
         `<button id="confirm" class="primary">${purchasing ? vehicle : "Построить"} · ${money(cost)}</button>`;
     }
@@ -133,6 +142,32 @@ export function company({
     if (purchasing) {
       $("#byRoad").onclick = () => planning(key, a, b, "road");
       $("#byRail").onclick = () => planning(key, a, b, "rail");
+      if (b != null) {
+        const from = g.sites[a].type,
+          to = g.sites[b].type;
+        $("#swap").onclick = () => planning(key, b, a, mode);
+        try {
+          if (!accepts(from, to))
+            throw Error(
+              accepts(to, from)
+                ? "Поменяйте станции местами"
+                : "Нет подходящего груза",
+            );
+          const line = previewService(g, a, b, mode);
+          $("#cargo").textContent = line.cargo + " · " + line.capacity;
+          const cost = price(mode, passenger);
+          live(() => {
+            $("#confirm").disabled = cost > g.balance;
+            $("#confirm").title =
+              cost > g.balance ? "Недостаточно средств" : "";
+          });
+        } catch (error) {
+          conflict = true;
+          hint.classList.add("conflict");
+          $("#confirm").disabled = true;
+          $("#cargo").textContent = error.message;
+        }
+      }
     }
     if (b != null)
       $("#confirm").onclick = () => {

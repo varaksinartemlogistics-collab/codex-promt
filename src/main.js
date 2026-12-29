@@ -1,6 +1,7 @@
 import "./style.css";
 import { navigation } from "./navigation";
-import { report, monthName } from "./finance";
+import { report } from "./finance";
+import { statement } from "./statement";
 import { company } from "./company";
 import { library } from "./files";
 import { save, load } from "./storage";
@@ -107,32 +108,11 @@ $("#layers").onclick = () => ($("#labels").hidden = !$("#labels").hidden);
 $("#menu").onclick = () =>
   openPanel(
     "Управление",
-    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p>",
+    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p><small>TRANSPORT EMPIRE · 0.1.1</small>",
   );
 $("#funds").onclick = () => {
   openPanel("Финансы", '<div id="statement"></div>');
-  let previous;
-  live(() => {
-    if (previous === g.ledger.length) return;
-    previous = g.ledger.length;
-    const rows = report(g);
-    const total = rows.reduce((n, r) => n + r.income - r.expenses, 0);
-    $("#statement").innerHTML =
-      `<p>Баланс · ${money(g.balance)}</p><p>Прибыль от перевозок · ${money(total)}</p>
- ${rows
-   .slice(0, 12)
-   .map(
-     (r) =>
-       `<section><b>${monthName(r.month)}</b><p>Выручка · ${money(r.income)}<br>Расходы на рейсы · ${money(r.expenses)}<br>Изменение средств от операций с активами · ${money(r.assets)}</p></section>`,
-   )
-   .join("")}
- <section>Последние операции</section>` +
-      g.ledger
-        .slice(-15)
-        .reverse()
-        .map((e) => `<p>${e.label} · ${money(e.amount)}</p>`)
-        .join("");
-  });
+  live(statement($("#statement"), g));
 };
 addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT") return;
@@ -209,9 +189,9 @@ function frame(now) {
   $("#balance").textContent = money(g.balance);
   if (cachedLength !== g.ledger.length || dirty) {
     cachedLength = g.ledger.length;
-    $("#profit").textContent = money(
-      report(g).reduce((a, r) => a + r.income - r.expenses, 0),
-    );
+    const profit = report(g).reduce((a, r) => a + r.income - r.expenses, 0);
+    $("#profit").textContent = money(profit);
+    $("#profit").classList.toggle("loss", profit < 0);
     $("#profit").title = "Прибыль от перевозок за всё время";
   }
   refresh();

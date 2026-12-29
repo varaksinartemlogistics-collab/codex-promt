@@ -178,15 +178,21 @@ export function route(game, a, b, mode) {
   );
 }
 
+export function accepts(from, to) {
+  return (
+    (from === "city" && to === "city") ||
+    (!!recipes[from] && to === "city") ||
+    recipes[to]?.source === from
+  );
+}
+
 function service(game, a, b, mode, path) {
   endpoints(game, a, b, mode);
   const from = game.sites[a].type,
     to = game.sites[b].type;
   const passenger = from === "city" && to === "city";
   requireState(
-    passenger ||
-      (recipes[from] && to === "city") ||
-      recipes[to]?.source === from,
+    accepts(from, to),
     "Нужны два города, сырьё и его завод или завод и город",
   );
   const capacity = mode === "road" ? (passenger ? 12 : 8) : passenger ? 36 : 24;
@@ -196,8 +202,11 @@ function service(game, a, b, mode, path) {
   return { a, b, mode, passenger, path, length, capacity, cargo: goods[from] };
 }
 
+export function previewService(game, a, b, mode) {
+  return service(game, a, b, mode, route(game, a, b, mode));
+}
 export function buy(game, a, b, mode) {
-  const spec = service(game, a, b, mode, route(game, a, b, mode));
+  const spec = previewService(game, a, b, mode);
   const cost = price(mode, spec.passenger);
   requireState(game.balance >= cost, "Недостаточно средств на покупку");
   const line = {

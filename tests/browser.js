@@ -61,6 +61,17 @@ try {
   assert.equal(await page.locator("#bend").inputValue(), bypass);
   assert.equal(await page.locator("#confirm").isEnabled(), true);
   await click("#cancel");
+  await click("#new");
+  await click("#byRoad");
+  await click('[data-site="0"]');
+  await click('[data-site="5"]');
+  assert.equal(await page.locator("#confirm").isDisabled(), true);
+  await click("#swap");
+  assert.match(await page.locator("#cargo").textContent(), /Мука/);
+  assert.equal(await page.locator("#confirm").isEnabled(), true);
+  await click("#byRail");
+  assert.equal(await page.locator("#confirm").isDisabled(), true);
+  await click("#cancel");
   for (let i = 0; i < 3; i++) {
     await click("#goal");
     if (i === 0) await page.locator("#bend").fill("13");
@@ -86,6 +97,23 @@ try {
   );
   await click("#pause");
   await page.screenshot({ path: "artifacts/network.png" });
+  await page.locator("#goal").hover();
+  assert.match(
+    await page
+      .locator("#goal")
+      .evaluate((el) => getComputedStyle(el).backgroundImage),
+    /gradient/,
+  );
+  await click("#stats");
+  assert.equal(
+    await page.locator("#totals .subtotal b").textContent(),
+    await page.locator("#balance").textContent(),
+  );
+  await click('[data-period="3"]');
+  assert.match(await page.locator("#period").textContent(), /квартал/);
+  await click('[data-period="12"]');
+  assert.match(await page.locator("#period").textContent(), /1950/);
+  await click("#close");
   await click("#files");
   await click("#load1");
   await page.locator("#panel").waitFor({ state: "hidden" });

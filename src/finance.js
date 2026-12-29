@@ -57,3 +57,14 @@ export function archivedBalance(game) {
   }
   return sum;
 }
+
+export function periodReport(rows, from, months) {
+  const summary = { income: 0, expenses: 0, assets: 0 };
+  for (const row of rows) {
+    if (row.month < from || row.month >= from + months) continue;
+    summary.income += row.income;
+    summary.expenses += row.expenses;
+    summary.assets += row.assets;
+  }
+  return summary;
+}
