@@ -1,6 +1,53 @@
 import { alignment } from "./alignment.js";
 import * as T from "three";
 import { riverWidth, riverX } from "./world.js";
+// Remove complete instances including trunk and crown at a shared (x,z).
+// Reapplying links on load reconstructs the same cleared corridor.
+export function clearCorridor(scene, points) {
+  const margin = 2;
+  const xs = points.map((p) => p.x),
+    zs = points.map((p) => p.z);
+  const left = Math.min(...xs) - margin,
+    right = Math.max(...xs) + margin;
+  const top = Math.min(...zs) - margin,
+    bottom = Math.max(...zs) + margin;
+  const matrix = new T.Matrix4(),
+    color = new T.Color();
+  for (const mesh of scene.children) {
+    if (!mesh.userData.clearable) continue;
+    const initial = mesh.count;
+    for (let i = initial - 1; i >= 0; i--) {
+      mesh.getMatrixAt(i, matrix);
+      const x = matrix.elements[12],
+        z = matrix.elements[14];
+      if (x < left || x > right || z < top || z > bottom) continue;
+      for (let j = 1; j < points.length; j++) {
+        const a = points[j - 1],
+          b = points[j],
+          dx = b.x - a.x,
+          dz = b.z - a.z;
+        const t = Math.max(
+          0,
+          Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)),
+        );
+        if ((x - a.x - t * dx) ** 2 + (z - a.z - t * dz) ** 2 >= margin ** 2)
+          continue;
+        mesh.count--;
+        if (i !== mesh.count) {
+          mesh.getMatrixAt(mesh.count, matrix);
+          mesh.setMatrixAt(i, matrix);
+          mesh.getColorAt(mesh.count, color);
+          mesh.setColorAt(i, color);
+        }
+        break;
+      }
+    }
+    if (mesh.count !== initial) {
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+      mesh.boundingSphere = null;
+    }
+  }
+}
 export function network(view, game) {
   const box = new T.BoxGeometry();
   const mat = new T.MeshStandardMaterial();
@@ -11,6 +58,7 @@ export function network(view, game) {
         mode = link.mode;
       const points = alignment(game, link),
         parts = [];
+      clearCorridor(view.scene, points);
       let offset = 0;
       for (let idx = 1; idx < points.length; idx++) {
         const p = points[idx - 1],
