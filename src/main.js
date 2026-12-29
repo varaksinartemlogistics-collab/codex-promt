@@ -1,4 +1,5 @@
 import "./style.css";
+import { navigation } from "./navigation";
 import { report, monthName } from "./finance";
 import { company } from "./company";
 import { library } from "./files";
@@ -150,6 +151,7 @@ function inspect(i) {
       `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${goods[i]} · ${s.stock}</p>`);
   refresh();
   $("#focus").onclick = () => {
+    business.stop();
     v.center.set(s.x, 0, s.z);
     v.camera.zoom = 2.6;
   };
@@ -175,6 +177,7 @@ const business = company({
   inspect,
 });
 if (restored) business.toast("Продолжение игры · нажмите ▶ для запуска");
+const drawNav = navigation(g, v, business);
 pins.forEach((pin, i) => (pin.onclick = () => business.select(i)));
 setInterval(() => {
   if (speed && !document.hidden)
@@ -204,6 +207,7 @@ function frame(now) {
     priorLines !== g.lines.length || (g.lines.length && g.tick !== priorTick);
   if (changed || dirty) traffic();
   v.draw(dt, changed || dirty);
+  drawNav();
   priorTick = g.tick;
   priorLines = g.lines.length;
   dirty = false;

@@ -1,4 +1,4 @@
-import {readFileSync} from "node:fs";
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import { existsSync } from "node:fs";
@@ -34,6 +34,14 @@ try {
     .getByText(/Кирпич/)
     .waitFor();
   await page.locator("#close").click();
+  await page.locator("#mini").click();
+  await page.locator("#home").click();
+  await page.locator("#rail").click();
+  await page.locator('[data-site="1"]').click();
+  await page.locator('[data-site="2"]').click();
+  await page.locator("#preview").waitFor();
+  await page.locator("#cancel").click();
+  await page.locator("#preview").waitFor({ state: "hidden" });
   const click = (selector) => {
     console.log(selector);
     return page.locator(selector).dispatchEvent("click");
@@ -76,7 +84,7 @@ try {
     if (/^https?:/.test(req.url())) errors.push(req.url());
   });
   await file.context().setOffline(true);
-  await file.setContent(readFileSync("dist/Transport-Empire.html","utf8"));
+  await file.setContent(readFileSync("dist/Transport-Empire.html", "utf8"));
   await file.locator("#goal").click();
   await file.locator("#confirm").click();
   await file.locator("#confirm").click();

@@ -1,4 +1,4 @@
-import { build, buy, price, quote, sell, route, recipes } from "./sim";
+import { build, buy, price, quote, sell, route } from "./sim";
 import { icon, money, $ } from "./ui";
 import { position } from "./traffic";
 const tools = [
@@ -219,5 +219,14 @@ export function company({
       };
     }
   }
-  return { select, reset, update, toast, planning };
+  function path() {
+    if (end == null) return null;
+    if (active !== "new") return [start, end];
+    try {
+      return route(g, start, end, mode);
+    } catch {
+      return null;
+    }
+  }
+  return { select, reset, update, toast, planning, path, stop };
 }
