@@ -20,6 +20,7 @@ const towns = [0, 3, 6];
 const warehouse = 120;
 const capital = 5_000_000;
 const dwell = 10;
+export const loadingLimits = [0, 25, 50, 100];
 const goods = {
   city: "Пассажиры",
   quarry: "Камень",
@@ -256,8 +257,31 @@ export function previewService(game, a, b, mode) {
   return service(game, a, b, mode, route(game, a, b, mode));
 }
 export function buy(game, a, b, mode) {
-  const spec = previewService(game, a, b, mode);
-  const cost = price(mode, spec.passenger);
+  return purchase(game, previewService(game, a, b, mode));
+}
+
+export function addVehicle(game, id) {
+  const source = game.lines.find((line) => line.id === id && !line.selling);
+  requireState(source, "Линия недоступна");
+  const { a, b, mode, path, loadingLimit } = source;
+  const line = purchase(game, service(game, a, b, mode, [...path]));
+  if (loadingLimit) line.loadingLimit = loadingLimit;
+  return line;
+}
+
+export function setLoadingLimit(game, id, ticks) {
+  const line = game.lines.find((item) => item.id === id && !item.selling);
+  requireState(line, "Линия недоступна");
+  requireState(loadingLimits.includes(ticks), "Недопустимый срок ожидания");
+  if (ticks) line.loadingLimit = ticks;
+  else {
+    delete line.loadingLimit;
+    delete line.loadingSince;
+  }
+}
+
+function purchase(game, spec) {
+  const cost = price(spec.mode, spec.passenger);
   requireState(game.balance >= cost, "Недостаточно средств на покупку");
   const line = {
     ...spec,
@@ -356,28 +380,41 @@ function requestTrack(game, line) {
   return true;
 }
 function depart(game, line) {
+  const origin = game.sites[line.returning ? line.b : line.a];
+  const dest = line.returning ? line.a : line.b;
+  const receiver = game.sites[dest];
+  const carries = line.passenger || !line.returning;
+  let load = 0;
+  if (line.passenger) {
+    load = Math.min(line.capacity, origin.waiting[dest]);
+  } else if (carries) {
+    const space =
+      receiver.type === "city"
+        ? Infinity
+        : warehouse - receiver.input - reserved(game, dest);
+    load = Math.min(line.capacity, origin.stock, space);
+  }
+  if (carries && line.loadingLimit && load < line.capacity) {
+    line.loadingSince ??= game.tick;
+    if (game.tick - line.loadingSince < line.loadingLimit) {
+      delete line.queuedAt;
+      line.wait = 1;
+      return;
+    }
+  }
+  if (carries && !load) {
+    delete line.queuedAt;
+    line.wait = dwell;
+    return;
+  }
   if (line.mode === "road" && holdRoad(game, line, line.distance, true)) {
     line.wait = 1;
     return;
   }
   if (line.mode === "rail" && !requestTrack(game, line)) return;
-  const origin = game.sites[line.returning ? line.b : line.a];
-  const dest = line.returning ? line.a : line.b;
-  if (line.passenger) {
-    line.load = Math.min(line.capacity, origin.waiting[dest]);
-    origin.waiting[dest] -= line.load;
-  } else if (!line.returning) {
-    const receiver = game.sites[dest];
-    const space =
-      receiver.type === "city"
-        ? Infinity
-        : warehouse - receiver.input - reserved(game, dest);
-    line.load = Math.min(line.capacity, origin.stock, space);
-  }
-  if (!line.load && (line.passenger || !line.returning)) {
-    line.wait = dwell;
-    return;
-  }
+  delete line.loadingSince;
+  line.load = load;
+  if (line.passenger) origin.waiting[dest] -= load;
   origin.stock -= line.load;
   book(
     game,
@@ -521,6 +558,17 @@ export function validate(game) {
         count(l.trips) &&
         Number.isSafeInteger(l.profit),
     );
+    if (l.loadingLimit !== undefined)
+      requireState(
+        loadingLimits.includes(l.loadingLimit) && l.loadingLimit > 0,
+      );
+    if (l.loadingSince !== undefined)
+      requireState(
+        l.loadingLimit &&
+          l.wait &&
+          (l.passenger || !l.returning) &&
+          count(l.loadingSince, game.tick),
+      );
     if (l.queuedAt !== undefined)
       requireState(
         l.mode === "rail" && l.wait === 1 && count(l.queuedAt, game.tick),

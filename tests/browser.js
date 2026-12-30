@@ -188,6 +188,10 @@ try {
     /Узел 1/,
   );
   await page.screenshot({ path: "artifacts/junction.png" });
+  await page.locator('[data-loading="1"]').selectOption("50");
+  await click('[data-duplicate="1"]');
+  assert.equal(await page.locator('[data-loading="2"]').inputValue(), "50");
+  await page.screenshot({ path: "artifacts/loading.png" });
   await click("#files");
   await click("#save1");
   await page.locator("#load1").waitFor();
@@ -200,6 +204,7 @@ try {
     await page.locator("#panel section").first().textContent(),
     /Узел 1/,
   );
+  assert.equal(await page.locator('[data-loading="2"]').inputValue(), "50");
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));

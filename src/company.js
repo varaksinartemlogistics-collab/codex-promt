@@ -5,6 +5,9 @@ import { alignment, itinerary } from "./alignment.js";
 import {
   build,
   buy,
+  addVehicle,
+  loadingLimits,
+  setLoadingLimit,
   price,
   plan,
   sell,
@@ -274,13 +277,25 @@ export function company({
       toast(error.message);
     }
   });
+  function lineActions(line) {
+    const labels = ["По готовности", "До 6 ч", "До 12 ч", "До 24 ч"];
+    const options = loadingLimits
+      .map(
+        (ticks, index) =>
+          `<option value="${ticks}" ${ticks === (line.loadingLimit ?? 0) ? "selected" : ""}>${labels[index]}</option>`,
+      )
+      .join("");
+    return `<label class="loading-rule">До полной загрузки
+      <select aria-label="Ожидание загрузки линии №${line.id}" data-loading="${line.id}" ${line.selling ? "disabled" : ""}>${options}</select>
+    </label><button data-duplicate="${line.id}">Добавить транспорт · ${money(price(line.mode, line.passenger))}</button>`;
+  }
   function fleet() {
     openPanel(
       "Транспорт",
       g.lines
         .map(
           (l) =>
-            `<section><b>№${l.id} · ${l.cargo} · ${l.mode === "road" ? "Авто" : "Поезд"}</b><p>${l.path.map(name).join(" → ")}</p><p id="line${l.id}"></p><button data-watch="${l.id}">${icon("Eye", 16)}Следить</button><button data-sell="${l.id}">${l.selling ? "После рейса" : "Продать"}</button></section>`,
+            `<section><b>№${l.id} · ${l.cargo} · ${l.mode === "road" ? "Авто" : "Поезд"}</b><p>${l.path.map(name).join(" → ")}</p><p id="line${l.id}"></p><button data-watch="${l.id}">${icon("Eye", 16)}Следить</button><button data-sell="${l.id}">${l.selling ? "После рейса" : "Продать"}</button>${lineActions(l)}</section>`,
         )
         .join("") ||
         "<p>Парк пуст. Выберите «Маршруты», вид транспорта и две связанные станции.</p>",
@@ -288,10 +303,27 @@ export function company({
     live(() => {
       if ($("#panel").querySelectorAll("section").length !== g.lines.length)
         return fleet();
-      for (const l of g.lines)
+      for (const l of g.lines) {
+        const add = $(`[data-duplicate="${l.id}"]`);
+        add.disabled = l.selling || g.balance < price(l.mode, l.passenger);
         $("#line" + l.id).textContent =
-          `${l.queuedAt != null ? "Путь занят" : roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}`;
+          `${l.queuedAt != null ? "Путь занят" : (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}`;
+      }
     });
+    for (const line of g.lines) {
+      $(`[data-loading="${line.id}"]`).onchange = (event) => {
+        setLoadingLimit(g, line.id, Number(event.target.value));
+      };
+      $(`[data-duplicate="${line.id}"]`).onclick = () => {
+        try {
+          const vehicle = addVehicle(g, line.id);
+          fleet();
+          toast("Транспорт №" + vehicle.id + " добавлен");
+        } catch (error) {
+          toast(error.message);
+        }
+      };
+    }
     $("#panel")
       .querySelectorAll("[data-watch]")
       .forEach(

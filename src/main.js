@@ -117,14 +117,14 @@ $("#layers").onclick = () => ($("#labels").hidden = !$("#labels").hidden);
 $("#menu").onclick = () =>
   openPanel(
     "Управление",
-    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p><small>TRANSPORT EMPIRE · 0.2.0</small>",
+    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p><small>TRANSPORT EMPIRE · 0.3.0-alpha.1</small>",
   );
 $("#funds").onclick = () => {
   openPanel("Финансы", '<div id="statement"></div>');
   live(statement($("#statement"), g));
 };
 addEventListener("keydown", (e) => {
-  if (e.target.tagName === "INPUT") return;
+  if (e.target.matches("input, select, textarea")) return;
   if (e.code === "Escape") close();
   if (e.code === "Space") {
     e.preventDefault();
