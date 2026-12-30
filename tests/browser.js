@@ -638,6 +638,71 @@ try {
   );
   await page.screenshot({ path: "artifacts/signal-timing.png" });
   await click("#close");
+  // Performance monitor: hidden by default, F3 and the button toggle it, the
+  // numbers are real, the setting survives a reload outside the save.
+  const perf = page.locator("#perf");
+  const cell = (id) => page.locator(`[data-perf="${id}"]`);
+  const number = async (id) => {
+    const value = await cell(id).getAttribute("data-value");
+    assert.ok(value !== null && Number.isFinite(+value), `${id}: ${value}`);
+    return +value;
+  };
+  assert.ok(await perf.isHidden());
+  await page.keyboard.press("F3");
+  await perf.waitFor();
+  await page.locator('[data-perf="fps"][data-value]').waitFor();
+  await page.waitForTimeout(600);
+  assert.match(await cell("fps").textContent(), /^\d+(,\d)? FPS$/);
+  assert.match(await cell("low").textContent(), /^\d+(,\d)? FPS$/);
+  assert.match(
+    await cell("frame").textContent(),
+    /^\d+(,\d+)? мс · макс \d+(,\d+)? мс$/,
+  );
+  assert.ok((await number("fps")) > 0);
+  assert.ok((await number("low")) > 0);
+  assert.ok((await number("low")) <= (await number("fps")) + 1e-6);
+  assert.ok((await number("frame")) > 0);
+  assert.ok((await number("calls")) > 0);
+  assert.ok((await number("triangles")) > 0);
+  assert.ok((await number("objects")) > 10);
+  const heap = await cell("memory").textContent();
+  assert.match(heap, /^(\d+(,\d)? МБ|нет данных)$/);
+  // Simulation time appears once steps run.
+  await click('[data-speed="4"]');
+  await page.locator('[data-perf="step"][data-value]').waitFor();
+  assert.ok((await number("step")) >= 0);
+  assert.match(await cell("step").textContent(), /^\d+(,\d+)? мс$/);
+  assert.ok((await number("sim")) >= 0);
+  // The panel is redrawn at most four times a second: count DOM updates.
+  const updates = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        let n = 0;
+        const observer = new MutationObserver(() => n++);
+        observer.observe(document.querySelector("#perf"), {
+          subtree: true,
+          childList: true,
+          characterData: true,
+          attributes: true,
+        });
+        setTimeout(() => resolve(n), 2000);
+      }),
+  );
+  assert.ok(updates <= 9, `monitor DOM updates in 2 s: ${updates}`);
+  await page.screenshot({ path: "artifacts/perf.png" });
+  await click("#pause");
+  await page.reload();
+  await perf.waitFor();
+  await page.locator('[data-perf="fps"][data-value]').waitFor();
+  await page.locator("#perf-close").click();
+  assert.ok(await perf.isHidden());
+  await page.reload();
+  await page.locator("#perf-toggle").waitFor();
+  assert.ok(await perf.isHidden());
+  await page.locator("#perf-toggle").click();
+  await perf.waitFor();
+  await page.keyboard.press("F3");
+  assert.ok(await perf.isHidden());
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));

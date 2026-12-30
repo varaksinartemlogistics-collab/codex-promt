@@ -13,6 +13,8 @@ import { save, load } from "./storage";
 import { createTraffic } from "./traffic";
 import { view } from "./view";
 import { clock, date } from "./clock";
+import { createMonitor } from "./perf.js";
+import { perfPanel } from "./perf-panel.js";
 import { Vector3 } from "three";
 import {
   removeJunction,
@@ -91,16 +93,23 @@ function replace(next) {
   Object.assign(g, next);
   init();
   refreshPins();
-  advance = clock(() => step(g));
+  advance = clock(tick);
   last = performance.now();
+  perf.gap();
 }
 layout(g.sites);
+const perf = perfPanel(v, createMonitor());
 let pins = [];
 let speed = 1,
   previous = 1,
   last = performance.now(),
   refresh = () => {};
-let advance = clock(() => step(g));
+let steps = 0;
+const tick = () => {
+  steps++;
+  step(g);
+};
+let advance = clock(tick);
 const panel = $("#panel");
 function close() {
   business.reset();
@@ -330,7 +339,10 @@ const point = new Vector3();
 function frame(now) {
   const dt = Math.max(0, now - last) / 1000;
   last = now;
+  steps = 0;
+  const frameStart = performance.now();
   advance(dt, speed);
+  const simTime = performance.now() - frameStart;
   $("#date").textContent = date(g.tick);
   $("#balance").textContent = money(g.balance);
   if (cachedLength !== g.ledger.length || dirty) {
@@ -348,7 +360,9 @@ function frame(now) {
     traffic();
     updateSignals();
   }
+  const drawStart = performance.now();
   v.draw(dt, changed || dirty);
+  const drawTime = performance.now() - drawStart;
   drawNav();
   priorTick = g.tick;
   priorLines = g.lines.length;
@@ -364,9 +378,11 @@ function frame(now) {
       .project(v.camera);
     pin.style.transform = `translate(${((point.x + 1) * innerWidth) / 2}px,${((1 - point.y) * innerHeight) / 2}px) translate(-50%,-100%)`;
   });
+  perf.frame(now, simTime, drawTime, performance.now() - frameStart, steps);
   requestAnimationFrame(frame);
 }
 document.addEventListener("visibilitychange", () => {
   last = performance.now();
+  perf.gap();
 });
 requestAnimationFrame(frame);
