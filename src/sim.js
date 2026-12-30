@@ -65,6 +65,7 @@ import {
   yardUsed,
 } from "./cargo.js";
 import { blocked } from "./crossings.js";
+import { signalBlocked } from "./road-signals.js";
 import { holdRoad } from "./headway.js";
 import {
   dwell,
@@ -824,6 +825,7 @@ export function roadDelay(game, line, next = nextDistance(line)) {
   if (line.wait)
     return holdRoad(game, line, line.distance, true) ? "Ждёт выезда" : "";
   if (blocked(game, line, next)) return "Переезд закрыт";
+  if (signalBlocked(game, line, next)) return "Красный светофор";
   return holdRoad(game, line, next) ? "Ждёт проезда" : "";
 }
 function nextDistance(line) {
