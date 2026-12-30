@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build --base=./ && node scripts/standalone.js",
     "check": "npm run build && npm test && node tests/browser.js",
-    "stress:rail": "node scripts/rail-stress.js"
+    "stress:rail": "node scripts/rail-stress.js",
+    "check:offline": "node tests/offline.js chromium firefox"
   },
   "repository": {
     "type": "git",

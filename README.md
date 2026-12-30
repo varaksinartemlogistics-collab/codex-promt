@@ -20,6 +20,8 @@
 
 `npm run check` собирает игру, запускает тесты Node и проходит сценарий в Chromium. Если нет /usr/bin/chromium, задайте переменную CHROMIUM с путём к браузеру или выполните `npx playwright install chromium`. Снимки сохраняются в artifacts.
 
+`npm run check:offline` открывает `dist/Transport-Empire.html` с диска без сети в Chromium и Firefox и проверяет слоты, экспорт и импорт JSON, отказ от повреждённого файла и переход на копию автослота. Firefox ставится командой `npx playwright install firefox`. Отдельный браузер: `node tests/offline.js firefox`.
+
 [Дорожная карта](docs/roadmap.md) · [Что проверено и что дальше](docs/progress.md) · [ТЗ](docs/summary.md)
 
 ## Автономная версия
