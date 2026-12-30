@@ -1,4 +1,11 @@
 import {
+  consume,
+  market,
+  orderValue,
+  validOrder,
+  validSupplies,
+} from "./market.js";
+import {
   validWarehouseLevel,
   warehouseLimit,
   warehouseUpgradeCost,
@@ -355,6 +362,7 @@ function produce(game) {
     if (isJunction(site)) return;
     const recipe = recipes[site.type];
     if (site.type === "city") {
+      if (game.tick % 100 === 0) consume(site);
       if (game.tick % 8) return;
       for (const dest of towns) {
         if (dest !== i && site.waiting[dest] < 60) {
@@ -427,19 +435,23 @@ function requestTrack(game, line) {
   delete line.queuedAt;
   return true;
 }
+export function legCost(line) {
+  return Math.ceil(line.length * (line.mode === "road" ? 85 : 185));
+}
+
 function depart(game, line) {
   const origin = game.sites[originIndex(line)];
   const dest = line.returning ? line.a : line.b;
   const receiver = game.sites[dest];
   const carries = line.passenger || !line.returning;
-  let load = 0;
+  let load = 0,
+    order;
   if (line.passenger) {
     load = Math.min(line.capacity, origin.waiting[dest]);
   } else if (carries) {
+    if (receiver.type === "city") order = market(game, dest, origin.type).open;
     const space =
-      receiver.type === "city"
-        ? Infinity
-        : warehouseLimit(receiver) - receiver.input - reserved(game, dest);
+      order ?? warehouseLimit(receiver) - receiver.input - reserved(game, dest);
     load = Math.min(line.capacity, origin.stock, space);
   }
   if (carries && line.loadingLimit && load < line.capacity) {
@@ -465,16 +477,25 @@ function depart(game, line) {
   }
   if (line.mode === "rail" && !requestTrack(game, line)) return;
   delete line.loadingSince;
+  if (order !== undefined) line.order = order;
   line.load = load;
   if (line.passenger) origin.waiting[dest] -= load;
   origin.stock -= line.load;
   (origin.lastDispatch ??= {})[line.mode] = game.tick;
-  book(
-    game,
-    "Рейс №" + line.id,
-    -Math.ceil(line.length * (line.mode === "road" ? 85 : 185)),
-    line,
-  );
+  book(game, "Рейс №" + line.id, -legCost(line), line);
+}
+
+export function tripRevenue(game, line) {
+  const distance = span(game, line.a, line.b);
+  if (line.order !== undefined)
+    return orderValue(game.sites[line.a].type, line.order, line.load, distance);
+  // Honor the original tariff for deliveries already in transit in old saves.
+  const rate = line.passenger
+    ? 55
+    : game.sites[line.b].type === "city"
+      ? 145
+      : 95;
+  return Math.floor(distance * line.load * rate);
 }
 
 function arrive(game, line) {
@@ -485,10 +506,14 @@ function arrive(game, line) {
       if (site.type === "city") site.population += line.load * 2;
       else site.input += line.load;
     }
-    // Only the direct origin-destination distance earns revenue, even on detours.
-    const rate = line.passenger ? 55 : site.type === "city" ? 145 : 95;
-    const revenue = Math.floor(span(game, line.a, line.b) * line.load * rate);
-    book(game, line.cargo + " №" + line.id, revenue, line);
+    // Legacy shipments were consumed immediately. New orders replenish stock.
+    if (line.order !== undefined) {
+      const type = game.sites[line.a].type;
+      const stock = (site.supplies ??= {});
+      stock[type] = (stock[type] ?? 0) + line.load;
+    }
+    book(game, line.cargo + " №" + line.id, tripRevenue(game, line), line);
+    delete line.order;
     line.load = 0;
     line.trips++;
   }
@@ -641,9 +666,11 @@ export function validate(game) {
     if (l.wait)
       requireState(!l.load && l.distance === (l.returning ? l.length : 0));
     if (!l.passenger && l.returning) requireState(!l.load);
+    requireState(validOrder(game, l));
     if (l.selling) requireState(l.load > 0);
   }
   game.sites.forEach((s, i) => {
+    requireState(validSupplies(game, i));
     if (recipes[s.type])
       requireState(s.input + reserved(game, i) <= warehouseLimit(s));
   });

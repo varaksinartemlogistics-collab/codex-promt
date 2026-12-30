@@ -537,6 +537,22 @@ input {
 #statement span {
   overflow-wrap: anywhere;
 }
+#market .market-route {
+  width: 100%;
+  justify-content: space-between;
+  padding: 8px 0 3px;
+  font-variant-numeric: tabular-nums;
+}
+#market small,
+#cargo small {
+  font-size: 12px;
+  letter-spacing: normal;
+  color: var(--dim);
+}
+#cargo small {
+  max-width: min(370px, 85vw);
+  white-space: normal;
+}
 #hint.conflict #cargo {
   color: #ffb5a9;
 }
