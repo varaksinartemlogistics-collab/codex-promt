@@ -1,4 +1,5 @@
 import { awaitsPlatform, platformStatus } from "./platforms";
+import { depotEnds, recall, release } from "./depots";
 import { originIndex } from "./terminals";
 import { offer } from "./market-panel.js";
 import {
@@ -393,7 +394,13 @@ export function company({
       .join("");
     return `<label class="loading-rule">До полной загрузки
       <select aria-label="Ожидание загрузки линии №${line.id}" data-loading="${line.id}" ${line.selling ? "disabled" : ""}>${options}</select>
-    </label><button data-duplicate="${line.id}">Добавить транспорт · ${money(price(line.mode, line.passenger))}</button>`;
+    </label><button data-duplicate="${line.id}">Добавить транспорт · ${money(price(line.mode, line.passenger))}</button>${depotEnds(g, line).length ? `<button data-depot="${line.id}"></button>` : ""}`;
+  }
+  function depotNote(l) {
+    if (l.depot === "parked") return "В депо · " + name(originIndex(l));
+    if (l.depot === "stabled")
+      return "Ждёт по расписанию в депо · " + name(originIndex(l));
+    return "";
   }
   // Where a queued train stands: at its terminal or out at a passing siding.
   function waiting(game, l) {
@@ -456,6 +463,17 @@ export function company({
       for (const l of g.lines) {
         const add = $(`[data-duplicate="${l.id}"]`);
         add.disabled = l.selling || g.balance < price(l.mode, l.passenger);
+        const depot = $(`[data-depot="${l.id}"]`);
+        if (depot) {
+          const label =
+            l.depot === "parked"
+              ? "Вывести из депо"
+              : l.depot === "recall"
+                ? "Отменить заезд в депо"
+                : "В депо";
+          if (depot.textContent !== label) depot.textContent = label;
+          depot.disabled = l.selling;
+        }
         const batch = l.passenger ? undefined : batchOnLine(g, l);
         const contract =
           (batch ? " · Партия №" + batch.id : "") +
@@ -469,13 +487,26 @@ export function company({
               ? " · Прогноз: " + offer(g, l, markets)
               : "");
         $("#line" + l.id).textContent =
-          `${waiting(g, l) || transferStatus(l) || (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || (l.wait === 1 && held(g, l) ? "Ждёт по расписанию" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")}${l.platform ? " · платформа " + l.platform : ""} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}${contract}`;
+          `${depotNote(l) || waiting(g, l) || transferStatus(l) || (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || (l.wait === 1 && held(g, l) ? "Ждёт по расписанию" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")}${l.depot === "recall" ? " · идёт в депо" : ""}${l.platform ? " · платформа " + l.platform : ""} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}${contract}`;
       }
     });
     for (const line of g.lines) {
       $(`[data-loading="${line.id}"]`).onchange = (event) => {
         setLoadingLimit(g, line.id, Number(event.target.value));
       };
+      const depot = $(`[data-depot="${line.id}"]`);
+      if (depot)
+        depot.onclick = () => {
+          try {
+            if (line.depot === "parked" || line.depot === "recall")
+              release(g, line.id);
+            else recall(g, line.id);
+            // The train leaves or enters the map even while time stands still.
+            redrawNetwork();
+          } catch (error) {
+            toast(error.message);
+          }
+        };
       $(`[data-duplicate="${line.id}"]`).onclick = () => {
         try {
           const vehicle = addVehicle(g, line.id);

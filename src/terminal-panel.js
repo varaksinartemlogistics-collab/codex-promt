@@ -1,4 +1,5 @@
-import { addPlatform, upgradeTerminal } from "./sim";
+import { addPlatform, buildDepot, upgradeTerminal } from "./sim";
+import { depotCost, depotSpaces, depotUsed } from "./depots";
 import {
   maxPlatforms,
   platformCost,
@@ -19,6 +20,12 @@ export function terminalPanel(game, index, reopen, toast, rebuild) {
   const rail = modes.includes("rail");
   panel.innerHTML = `<b>Терминал</b><div id="terminal-status"></div>
     ${rail ? `<p id="platform-status"></p>` : ""}
+    ${site.depot ? `<p id="depot-status"></p>` : ""}
+    ${
+      rail && !site.depot
+        ? `<button id="build-depot">Построить депо · ${money(depotCost)}</button>`
+        : ""
+    }
     ${
       rail && platforms(site) < maxPlatforms
         ? `<button id="add-platform">Добавить платформу · ${money(platformCost)}</button>`
@@ -54,7 +61,20 @@ export function terminalPanel(game, index, reopen, toast, rebuild) {
       }
     };
 
-  let last, lastPlatforms;
+  const depot = $("#build-depot");
+  if (depot)
+    depot.onclick = () => {
+      try {
+        buildDepot(game, index);
+        rebuild();
+        reopen();
+        toast("Депо построено");
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+
+  let last, lastPlatforms, lastDepot;
   return () => {
     if (rail) {
       const now = platformStatus(game, index);
@@ -63,6 +83,11 @@ export function terminalPanel(game, index, reopen, toast, rebuild) {
         $("#platform-status").textContent = lastPlatforms = text;
     }
     if (add) add.disabled = game.balance < platformCost;
+    if (depot) depot.disabled = game.balance < depotCost;
+    if (site.depot) {
+      const text = `Депо: занято ${depotUsed(game, index)} из ${depotSpaces}`;
+      if (lastDepot !== text) $("#depot-status").textContent = lastDepot = text;
+    }
     const status =
       modes
         .map((mode) => {

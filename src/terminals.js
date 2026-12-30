@@ -11,6 +11,9 @@ export function terminalInterval(site, mode) {
   return mode === "rail" ? Math.ceil(gap / (site.platforms ?? 1)) : gap;
 }
 
+export const inDepot = (line) =>
+  line.depot === "parked" || line.depot === "stabled";
+
 export function originIndex(line) {
   return line.returning ? line.b : line.a;
 }
@@ -24,7 +27,11 @@ export function terminalDelay(game, site, mode) {
 export function terminalStatus(game, index, mode) {
   const site = game.sites[index];
   const waiting = game.lines.filter(
-    (line) => line.mode === mode && line.wait && originIndex(line) === index,
+    (line) =>
+      line.mode === mode &&
+      line.wait &&
+      !inDepot(line) &&
+      originIndex(line) === index,
   ).length;
   return {
     waiting,

@@ -7,9 +7,10 @@ import {
   InstancedMesh,
   Matrix4,
   MeshLambertMaterial,
+  Vector3,
 } from "three";
 import { segment } from "./alignment.js";
-import { originIndex } from "./terminals.js";
+import { inDepot, originIndex } from "./terminals.js";
 
 export const maxPlatforms = 4;
 export const platformCost = 200_000;
@@ -17,11 +18,18 @@ export const platformCost = 200_000;
 export const platforms = (site) => site.platforms ?? 1;
 
 export const awaitsPlatform = (line) =>
-  line.mode === "rail" && line.wait > 0 && line.platform === undefined;
+  line.mode === "rail" &&
+  line.wait > 0 &&
+  line.platform === undefined &&
+  !inDepot(line);
 
 const standing = (game, index) =>
   game.lines.filter(
-    (line) => line.mode === "rail" && line.wait && originIndex(line) === index,
+    (line) =>
+      line.mode === "rail" &&
+      line.wait &&
+      !inDepot(line) &&
+      originIndex(line) === index,
   );
 
 const older = (a, b) => (a.arrivedAt ?? 0) - (b.arrivedAt ?? 0) || a.id - b.id;
@@ -90,6 +98,35 @@ export function validPlatforms(game) {
   });
 }
 
+const gap = (p, a, b) => {
+  const dx = b.x - a.x,
+    dz = b.z - a.z;
+  const t = Math.max(
+    0,
+    Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)),
+  );
+  return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
+};
+
+// A spot beside the railway for the depot shed, as clear as possible of every
+// road and track leaving the station. `frame` turns track coordinates into world.
+function depotPlot(game, index, frame) {
+  const paths = game.links
+    .filter((link) => link.a === index || link.b === index)
+    .map(({ a, b, mode }) => segment(game, index, a === index ? b : a, mode));
+  const score = ({ x, z }) => {
+    const p = new Vector3(x, 0, z).applyMatrix4(frame);
+    let clear = 2;
+    for (const path of paths)
+      for (let i = 1; i < path.length; i++)
+        clear = Math.min(clear, gap(p, path[i - 1], path[i]));
+    return clear - x * 0.02;
+  };
+  return [6.2, 7.4, 8.6]
+    .flatMap((x) => [-1.7, 1.7].map((z) => ({ x, z })))
+    .reduce((best, spot) => (score(spot) > score(best) ? spot : best));
+}
+
 // Platform slabs beside the track, along the first railway leaving the station.
 export function platformModels(game) {
   const parts = [];
@@ -121,6 +158,15 @@ export function platformModels(game) {
       const z = (i % 2 ? -1 : 1) * (0.85 + 0.75 * Math.floor(i / 2));
       slab(2.4, 0.2, z, 2.8, 0.22, 0.42, 0xd9d3c4);
       slab(2.4, 0.33, z - Math.sign(z) * 0.17, 2.8, 0.04, 0.07, 0xf2c14e);
+    }
+    if (site.depot) {
+      const { x, z } = depotPlot(game, index, frame);
+      const door = -Math.sign(z);
+      slab(x, 0.52, z, 1.7, 0.86, 1.1, 0xb4654a);
+      slab(x, 1.02, z, 1.9, 0.14, 1.28, 0x45535c);
+      for (const dx of [-0.4, 0.4])
+        slab(x + dx, 0.4, z + door * 0.57, 0.5, 0.6, 0.05, 0x2b3136);
+      slab(x, 0.13, z + door * 0.75, 1.7, 0.05, 0.3, 0x8a8f91);
     }
   });
   const mesh = new InstancedMesh(
