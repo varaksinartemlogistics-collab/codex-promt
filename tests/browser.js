@@ -254,6 +254,76 @@ try {
   await page.screenshot({ path: "artifacts/loan.png" });
   await click("#repay");
   await page.locator('[data-loan="5000000"]').waitFor();
+  // Transhipment: quarry to the town by road, then on to the brick works.
+  await click("#close");
+  await click("#files");
+  await page.locator("#seed").fill("1950");
+  await click("#start");
+  await page.getByText("Карта №1950 открыта", { exact: true }).waitFor();
+  for (const [from, to] of [
+    [1, 0],
+    [0, 2],
+  ]) {
+    await click("#road");
+    await click(`[data-site="${from}"]`);
+    await click(`[data-site="${to}"]`);
+    // The town to works road already exists on a new map.
+    if (await page.locator("#confirm").isEnabled()) await click("#confirm");
+  }
+  await click("#new");
+  await click('[data-site="1"]');
+  await click('[data-site="0"]');
+  await page
+    .locator("#via")
+    .selectOption({ label: "Перегрузка → Кирпичный завод" });
+  assert.match(
+    await page.locator("#cargo").textContent(),
+    /оплата после вывоза/,
+  );
+  await click("#confirm");
+  // The second leg is offered at once.
+  assert.match(
+    await page.locator("#via option:checked").textContent(),
+    /Вывезти: Камень/,
+  );
+  await page.screenshot({ path: "artifacts/transfer.png" });
+  // Let the cargo pile up first, then send it on from the hub's own panel.
+  await click("#cancel");
+  await click('[data-speed="8"]');
+  await click('[data-site="0"]');
+  await page
+    .locator("#yard")
+    .getByText(/Готова к вывозу/)
+    .first()
+    .waitFor({ timeout: 90000 });
+  await click("#pause");
+  await page.screenshot({ path: "artifacts/yard.png" });
+  await page
+    .locator("#yard button[data-onward]")
+    .first()
+    .dispatchEvent("click");
+  await click("#confirm");
+  await click("#fleet");
+  assert.equal(await page.locator("#panel section").count(), 2);
+  await click('[data-speed="8"]');
+  await page
+    .locator("#panel")
+    .getByText(/Вывоз с перегрузки/)
+    .waitFor();
+  await page
+    .locator("#panel section")
+    .nth(1)
+    .getByText(/Партия №/)
+    .waitFor();
+  await page.screenshot({ path: "artifacts/transfer-fleet.png" });
+  await click("#batches");
+  await page
+    .locator("#journal")
+    .getByText(/доставлена: Кирпичный завод/)
+    .first()
+    .waitFor({ timeout: 90000 });
+  await click("#pause");
+  await page.screenshot({ path: "artifacts/batches.png" });
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));

@@ -6,6 +6,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 // push-pull sets: they reverse without flipping the cars at the platform.
 import { center, pitch, carCount } from "./crossings.js";
 import { holdRoad } from "./headway.js";
+import { originOf } from "./cargo.js";
 
 const paths = new WeakMap();
 function sample(game, line, distance) {
@@ -190,7 +191,7 @@ function spawn(game, line, scene) {
     // Static shadow maps are not refreshed as vehicles move.
     if (type === "truck" || type === "wagon") {
       const payload = new T.Mesh(
-        model("load/" + game.sites[line.a].type),
+        model("load/" + game.sites[originOf(line)].type),
         material,
       );
       if (road) {

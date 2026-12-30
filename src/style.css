@@ -631,3 +631,29 @@ input {
 #loan button small {
   display: block;
 }
+
+#hint select {
+  max-width: min(270px, 80vw);
+  padding: 7px;
+  color: inherit;
+  background: #162832;
+  border: 1px solid #ffffff40;
+  border-radius: 8px;
+}
+#batches {
+  color: var(--cyan);
+  border: 1px solid var(--edge);
+  margin-bottom: 8px;
+}
+.batch {
+  padding: 8px 0;
+  font-size: 13px;
+}
+.batch p {
+  margin: 4px 0;
+}
+.batch small {
+  letter-spacing: normal;
+  color: var(--dim);
+  line-height: 1.5;
+}

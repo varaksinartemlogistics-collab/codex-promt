@@ -16,6 +16,22 @@ import {
   terminalUpgradeCost,
 } from "./terminals.js";
 import { isJunction, maxJunctions, validJunction } from "./junctions.js";
+import {
+  batchOnLine,
+  createBatch,
+  deliverBatch,
+  destinationOf,
+  isFeeder,
+  isOnward,
+  loadFromYard,
+  originOf,
+  readyUnits,
+  storeBatch,
+  transferInbound,
+  validCargo,
+  yardCapacity,
+  yardUsed,
+} from "./cargo.js";
 import { blocked } from "./crossings.js";
 import { holdRoad } from "./headway.js";
 import { construction } from "./planning.js";
@@ -45,6 +61,7 @@ const layout = [
 const towns = [0, 3, 6];
 const capital = 5_000_000;
 const dwell = 10;
+const factoryRate = 95;
 export const loadingLimits = [0, 25, 50, 100];
 const goods = {
   city: "Пассажиры",
@@ -320,34 +337,65 @@ export function accepts(from, to) {
   );
 }
 
-function service(game, a, b, mode, path) {
+// One transhipment: the first leg ends at the hub, the second starts there.
+function transferEnds(game, a, b, via) {
+  const { origin, dest } = via ?? {};
+  requireState(
+    [origin, dest].every(
+      (i) => Number.isInteger(i) && game.sites[i] && !isJunction(game.sites[i]),
+    ) && origin !== dest,
+    "Неверный маршрут перегрузки",
+  );
+  requireState(
+    (a === origin) !== (b === dest) && a !== dest && b !== origin,
+    "Неверный маршрут перегрузки",
+  );
+  requireState(
+    !isJunction(game.sites[a === origin ? b : a]),
+    "Перегрузка возможна только на станции",
+  );
+}
+
+function service(game, a, b, mode, path, via) {
   endpoints(game, a, b, mode);
-  const from = game.sites[a].type,
-    to = game.sites[b].type;
+  if (via !== undefined) transferEnds(game, a, b, via);
+  const from = game.sites[via?.origin ?? a].type,
+    to = game.sites[via?.dest ?? b].type;
   const passenger = from === "city" && to === "city";
   requireState(
-    accepts(from, to),
+    accepts(from, to) && !(via && passenger),
     "Нужны два города, сырьё и его завод или завод и город",
   );
   const capacity = mode === "road" ? (passenger ? 12 : 8) : passenger ? 36 : 24;
   const length = path
     .slice(1)
     .reduce((sum, i, j) => sum + distance(segment(game, path[j], i, mode)), 0);
-  return { a, b, mode, passenger, path, length, capacity, cargo: goods[from] };
+  const spec = {
+    a,
+    b,
+    mode,
+    passenger,
+    path,
+    length,
+    capacity,
+    cargo: goods[from],
+  };
+  if (via) spec.via = { origin: via.origin, dest: via.dest };
+  return spec;
 }
 
-export function previewService(game, a, b, mode) {
-  return service(game, a, b, mode, route(game, a, b, mode));
+export function previewService(game, a, b, mode, via) {
+  return service(game, a, b, mode, route(game, a, b, mode), via);
 }
-export function buy(game, a, b, mode) {
-  return purchase(game, previewService(game, a, b, mode));
+export function buy(game, a, b, mode, via) {
+  return purchase(game, previewService(game, a, b, mode, via));
 }
 
 export function addVehicle(game, id) {
   const source = game.lines.find((line) => line.id === id && !line.selling);
   requireState(source, "Линия недоступна");
-  const { a, b, mode, path, loadingLimit } = source;
-  const line = purchase(game, service(game, a, b, mode, [...path]));
+  const { a, b, mode, path, loadingLimit, via } = source;
+  const line = purchase(game, service(game, a, b, mode, [...path], via));
   if (loadingLimit) line.loadingLimit = loadingLimit;
   return line;
 }
@@ -424,8 +472,8 @@ function produce(game) {
 
 function reserved(game, dest) {
   return game.lines.reduce(
-    (sum, l) => sum + (l.b === dest && !l.returning ? l.load : 0),
-    0,
+    (sum, l) => sum + (!l.via && l.b === dest && !l.returning ? l.load : 0),
+    transferInbound(game, dest),
   );
 }
 
@@ -483,17 +531,30 @@ export function legCost(line) {
 function depart(game, line) {
   const origin = game.sites[originIndex(line)];
   const dest = line.returning ? line.a : line.b;
-  const receiver = game.sites[dest];
   const carries = line.passenger || !line.returning;
+  const shipper = game.sites[originOf(line)];
+  const receiver = game.sites[destinationOf(line)];
   let load = 0,
     order;
   if (line.passenger) {
     load = Math.min(line.capacity, origin.waiting[dest]);
+  } else if (carries && isOnward(line)) {
+    // Demand and storage were reserved when the cargo left its shipper.
+    const { origin: from, dest: to } = line.via;
+    load = Math.min(line.capacity, readyUnits(game, line.a, from, to));
   } else if (carries) {
-    if (receiver.type === "city") order = market(game, dest, origin.type).open;
+    const target = destinationOf(line);
+    if (receiver.type === "city")
+      order = market(game, target, shipper.type).open;
     const space =
-      order ?? warehouseLimit(receiver) - receiver.input - reserved(game, dest);
+      order ??
+      warehouseLimit(receiver) - receiver.input - reserved(game, target);
     load = Math.min(line.capacity, origin.stock, space);
+    if (isFeeder(line))
+      load = Math.min(
+        load,
+        yardCapacity(game.sites[line.b]) - yardUsed(game, line.b),
+      );
   }
   if (carries && line.loadingLimit && load < line.capacity) {
     line.loadingSince ??= game.tick;
@@ -518,15 +579,28 @@ function depart(game, line) {
   }
   if (line.mode === "rail" && !requestTrack(game, line)) return;
   delete line.loadingSince;
-  if (order !== undefined) line.order = order;
+  if (order !== undefined && !line.via) line.order = order;
   line.load = load;
   if (line.passenger) origin.waiting[dest] -= load;
-  origin.stock -= line.load;
+  if (!isOnward(line) || line.returning) origin.stock -= load;
+  if (!line.passenger && load) {
+    if (isOnward(line)) loadFromYard(game, line, load);
+    else {
+      // The price is fixed here, by the straight distance to the receiver.
+      const reach = span(game, originOf(line), destinationOf(line));
+      const value =
+        order === undefined
+          ? Math.floor(reach * load * factoryRate)
+          : orderValue(shipper.type, order, load, reach);
+      createBatch(game, line, load, value);
+    }
+  }
   (origin.lastDispatch ??= {})[line.mode] = game.tick;
   book(game, "Рейс №" + line.id, -legCost(line), line);
 }
 
 export function tripRevenue(game, line) {
+  if (line.via) return batchOnLine(game, line)?.value ?? 0;
   const distance = span(game, line.a, line.b);
   if (line.order !== undefined)
     return orderValue(game.sites[line.a].type, line.order, line.load, distance);
@@ -535,25 +609,32 @@ export function tripRevenue(game, line) {
     ? 55
     : game.sites[line.b].type === "city"
       ? 145
-      : 95;
+      : factoryRate;
   return Math.floor(distance * line.load * rate);
 }
 
 function arrive(game, line) {
   if (line.load) {
-    const site = game.sites[line.returning ? line.a : line.b];
-    if (!line.passenger) {
-      site.delivered += line.load;
-      if (site.type === "city") site.population += line.load * 2;
-      else site.input += line.load;
+    const batch = line.passenger ? undefined : batchOnLine(game, line);
+    if (isFeeder(line)) {
+      storeBatch(game, batch, line.b);
+    } else {
+      const site = game.sites[line.returning ? line.a : line.b];
+      const revenue = tripRevenue(game, line);
+      if (!line.passenger) {
+        site.delivered += line.load;
+        if (site.type === "city") site.population += line.load * 2;
+        else site.input += line.load;
+      }
+      // Legacy shipments were consumed immediately. New orders replenish stock.
+      if (line.order !== undefined || (line.via && site.type === "city")) {
+        const type = game.sites[originOf(line)].type;
+        const stock = (site.supplies ??= {});
+        stock[type] = (stock[type] ?? 0) + line.load;
+      }
+      if (batch) deliverBatch(game, batch);
+      book(game, line.cargo + " №" + line.id, revenue, line);
     }
-    // Legacy shipments were consumed immediately. New orders replenish stock.
-    if (line.order !== undefined) {
-      const type = game.sites[line.a].type;
-      const stock = (site.supplies ??= {});
-      stock[type] = (stock[type] ?? 0) + line.load;
-    }
-    book(game, line.cargo + " №" + line.id, tripRevenue(game, line), line);
     delete line.order;
     line.load = 0;
     line.trips++;
@@ -675,7 +756,7 @@ export function validate(game) {
           .slice(1)
           .every((to, j) => connected(game, l.path[j], to, l.mode)),
     );
-    const spec = service(game, l.a, l.b, l.mode, l.path);
+    const spec = service(game, l.a, l.b, l.mode, l.path, l.via);
     for (const key of ["length", "capacity", "passenger", "cargo"])
       requireState(spec[key] === l[key]);
     requireState(
@@ -708,9 +789,10 @@ export function validate(game) {
     if (l.wait)
       requireState(!l.load && l.distance === (l.returning ? l.length : 0));
     if (!l.passenger && l.returning) requireState(!l.load);
-    requireState(validOrder(game, l));
+    requireState(validOrder(game, l) && !(l.via && l.order !== undefined));
     if (l.selling) requireState(l.load > 0);
   }
+  requireState(validCargo(game, accepts), "Повреждены партии грузов");
   game.sites.forEach((s, i) => {
     requireState(validSupplies(game, i));
     if (recipes[s.type])

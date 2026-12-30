@@ -1,3 +1,5 @@
+import { transferInbound } from "./cargo.js";
+
 // Each city can cover up to 48 units of local demand per product.
 // Daily consumption grows with population, but is bounded in this alpha.
 export const products = {
@@ -21,8 +23,9 @@ export function consume(city) {
 export function market(game, dest, type) {
   const city = game.sites[dest];
   const stock = city.supplies?.[type] ?? 0;
-  let inbound = 0;
+  let inbound = transferInbound(game, dest, type);
   for (const line of game.lines) {
+    if (line.via) continue;
     if (line.b === dest && !line.returning && game.sites[line.a].type === type)
       inbound += line.load;
   }
@@ -82,6 +85,10 @@ export function validSupplies(game, index) {
     if (line.b !== index || line.order === undefined) continue;
     const type = game.sites[line.a].type;
     booked[type] = (booked[type] ?? 0) + line.load;
+  }
+  for (const batch of game.cargo?.batches ?? []) {
+    if (batch.transfer && batch.dest === index)
+      booked[batch.type] = (booked[batch.type] ?? 0) + batch.units;
   }
   return Object.values(booked).every((n) => n <= limit);
 }
