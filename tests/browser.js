@@ -33,9 +33,19 @@ try {
     .locator("#info")
     .getByText(/Кирпич/)
     .waitFor();
+  assert.match(await page.locator("#warehouse-status").textContent(), /0\/120/);
+  await page.locator("#upgrade-warehouse").click();
+  assert.match(await page.locator("#warehouse-status").textContent(), /0\/200/);
+  await page.screenshot({ path: "artifacts/warehouse.png" });
   await page.locator("#close").click();
   await page.locator("#mini").click();
   await page.locator("#home").click();
+  await page.locator('[data-site="0"]').click();
+  assert.match(await page.locator("#terminal-status").textContent(), /317 мин/);
+  await page.locator("#upgrade-terminal").click();
+  assert.match(await page.locator("#terminal-status").textContent(), /144 мин/);
+  await page.screenshot({ path: "artifacts/terminal.png" });
+  await page.locator("#close").click();
   await page.locator("#rail").click();
   await page.locator('[data-site="1"]').click();
   await page.locator('[data-site="2"]').click();
@@ -140,6 +150,8 @@ try {
   await page.locator("#pause.active").waitFor();
   await page.locator("#fleet").click();
   assert.equal(await page.locator("section").count(), 3);
+  await click('[data-site="2"]');
+  assert.match(await page.locator("#warehouse-status").textContent(), /\/200/);
   await click("#close");
   await click("#rail");
   await click('[data-site="6"]');
