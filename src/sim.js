@@ -20,7 +20,16 @@ import { blocked } from "./crossings.js";
 import { holdRoad } from "./headway.js";
 import { construction } from "./planning.js";
 import { alignment, segment, length as distance } from "./alignment.js";
-import { compact, archivedBalance } from "./finance.js";
+import { compact, archivedBalance, financedBalance } from "./finance.js";
+import {
+  instalment,
+  interestOn,
+  loanAmounts,
+  loanPeriod,
+  loanTerms,
+  payoff,
+  validLoan,
+} from "./loans.js";
 // Fixed-step simulation. Coordinates use world units, money uses integer roubles.
 const layout = [
   ["city", 3, 6, "Берёзов", 3400],
@@ -104,6 +113,38 @@ function book(game, label, amount, line) {
   game.ledger.push({ tick: game.tick, label, amount });
   compact(game);
   if (line) line.profit += amount;
+}
+
+export function takeLoan(game, amount, term) {
+  requireState(
+    loanAmounts.includes(amount) && loanTerms.includes(term),
+    "Такого кредита нет",
+  );
+  requireState(!game.loan, "Сначала погасите действующий кредит");
+  game.loan = { amount, term, principal: amount, due: game.tick + loanPeriod };
+  book(game, "Кредит", amount);
+}
+
+export function repayLoan(game) {
+  requireState(game.loan, "Действующего кредита нет");
+  const { principal, interest, total } = payoff(game);
+  requireState(game.balance >= total, "Недостаточно средств");
+  if (interest) book(game, "Проценты по кредиту", -interest);
+  book(game, "Погашение кредита", -principal);
+  delete game.loan;
+}
+
+// The bank charges on schedule even when this takes the balance below zero,
+// the same way as trip costs. Purchases stay blocked until money returns.
+function serviceLoan(game) {
+  const { loan } = game;
+  if (!loan || game.tick < loan.due) return;
+  const part = instalment(loan);
+  book(game, "Проценты по кредиту", -interestOn(loan.principal));
+  book(game, "Погашение кредита", -part);
+  loan.principal -= part;
+  loan.due += loanPeriod;
+  if (!loan.principal) delete game.loan;
 }
 
 export function upgradeTerminal(game, index) {
@@ -537,6 +578,7 @@ function nextDistance(line) {
 }
 export function step(game) {
   game.tick++;
+  serviceLoan(game);
   produce(game);
   for (const line of [...game.lines]) {
     if (line.wait) {
@@ -691,5 +733,9 @@ export function validate(game) {
     last = entry.tick;
   }
   requireState(Number.isSafeInteger(sum) && sum === game.balance);
+  // The debt must equal what the journal shows as borrowed and not yet repaid.
+  requireState(
+    validLoan(game) && financedBalance(game) === (game.loan?.principal ?? 0),
+  );
   return game;
 }

@@ -244,6 +244,16 @@ try {
     /Узел 1/,
   );
   assert.equal(await page.locator('[data-loading="2"]').inputValue(), "50");
+  await click("#funds");
+  await click('[data-loan="1000000"]');
+  assert.match(await page.locator("#loan").textContent(), /Долг 1.000.000/);
+  await page
+    .locator("#totals")
+    .getByText("Заёмные средства")
+    .waitFor({ state: "attached" });
+  await page.screenshot({ path: "artifacts/loan.png" });
+  await click("#repay");
+  await page.locator('[data-loan="5000000"]').waitFor();
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));
