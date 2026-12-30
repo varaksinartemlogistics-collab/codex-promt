@@ -7,6 +7,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { center, pitch, carCount } from "./crossings.js";
 import { holdRoad } from "./headway.js";
 import { originOf } from "./cargo.js";
+import { sidingWait } from "./blocks.js";
+import { loopShift } from "./sidings.js";
 
 const paths = new WeakMap();
 function sample(game, line, distance) {
@@ -220,8 +222,10 @@ export function createTraffic(scene, game) {
       const cars = fleet.get(line);
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i];
-        // Waiting trains are held in the station until the route is clear.
-        car.visible = line.queuedAt == null;
+        // Waiting trains are held in the station until the route is clear,
+        // but stand in the open at a passing siding.
+        car.visible =
+          line.queuedAt == null || sidingWait(game, line) !== undefined;
         if (line.mode === "road" && line.wait) {
           const stop = line.returning ? line.b : line.a;
           car.visible =
@@ -242,8 +246,9 @@ export function createTraffic(scene, game) {
         } else {
           // Sample each end independently so adjacent couplers meet at bends.
           const back = center(line) + (i - carCount / 2) * pitch;
-          const a = sample(game, line, back),
-            b = sample(game, line, back + pitch);
+          const [a, b] = [back, back + pitch].map((s) =>
+            loopShift(game, line, s, sample(game, line, s)),
+          );
           car.position.set((a.x + b.x) / 2, 0.18, (a.z + b.z) / 2);
           car.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
         }

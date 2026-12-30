@@ -93,7 +93,7 @@ export function siteLabels(sites) {
   $("#labels").innerHTML = sites
     .map(
       (s, i) =>
-        `<button data-site="${i}" class="pin ${s.type}" title="${s.name}">${icon(s.type, 16)}<span>${s.name}</span></button>`,
+        `<button data-site="${i}" class="pin ${s.type}${s.siding ? " siding" : ""}" title="${s.siding ? "Разъезд · " : ""}${s.name}">${icon(s.type, 16)}<span>${s.name}</span></button>`,
     )
     .join("");
 }

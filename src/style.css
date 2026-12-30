@@ -601,6 +601,9 @@ input {
 .pin.junction svg {
   color: #97edda;
 }
+.pin.junction.siding svg {
+  color: #ffc857;
+}
 
 .loading-rule {
   display: flex;

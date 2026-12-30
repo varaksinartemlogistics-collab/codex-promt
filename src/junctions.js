@@ -4,6 +4,11 @@ import { onBridge } from "./river.js";
 
 export const maxJunctions = 48;
 export const isJunction = (site) => site?.type === "junction";
+export const isSiding = (site) => isJunction(site) && site.siding === true;
+// A passing siding sits on open line: at most two tracks lead to it, each long
+// enough for a standing train to be clear of the next station.
+export const sidingApproach = 8;
+export const sidingCost = 250_000;
 export const junctionName = (number) => "Узел " + number;
 const spacing = (site) => (isJunction(site) ? 6 : 10);
 
@@ -13,6 +18,7 @@ export function validJunction(sites, site, number) {
     isJunction(site) &&
     (mode === "road" || mode === "rail") &&
     name === junctionName(number) &&
+    (site.siding === undefined || (site.siding === true && mode === "rail")) &&
     Number.isFinite(x) &&
     Number.isFinite(z) &&
     Math.abs(x) <= 61 &&
@@ -59,4 +65,44 @@ export function removeJunction(game, index) {
     ...line,
     path: line.path.map(remap),
   }));
+}
+
+function neighbours(game, index) {
+  return game.links
+    .filter(({ a, b }) => a === index || b === index)
+    .map(({ a, b }) => game.sites[a === index ? b : a]);
+}
+const near = (site, other) =>
+  Math.hypot(site.x - other.x, site.z - other.z) < sidingApproach;
+
+export function validSiding(game, index) {
+  const list = neighbours(game, index);
+  return (
+    list.length <= 2 && !list.some((other) => near(game.sites[index], other))
+  );
+}
+
+// Why a link between these two points would spoil a siding, if it would.
+export function sidingConflict(game, a, b) {
+  for (const [index, to] of [
+    [a, b],
+    [b, a],
+  ]) {
+    if (!isSiding(game.sites[index])) continue;
+    if (neighbours(game, index).length >= 2)
+      return "Разъезд стоит на перегоне: третий путь к нему не подвести";
+    if (near(game.sites[index], game.sites[to]))
+      return "Участок у разъезда слишком короткий";
+  }
+}
+
+// Why this junction cannot become a siding, or undefined if it can.
+export function sidingProblem(game, index) {
+  const site = game.sites[index];
+  if (!isJunction(site) || site.mode !== "rail")
+    return "Разъезд строится только на железнодорожном узле";
+  if (site.siding) return "Разъезд уже построен";
+  if (neighbours(game, index).length !== 2)
+    return "Нужен узел ровно между двумя участками пути";
+  if (!validSiding(game, index)) return "Участки у разъезда слишком короткие";
 }

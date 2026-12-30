@@ -14,8 +14,9 @@ import { createTraffic } from "./traffic";
 import { view } from "./view";
 import { clock, date } from "./clock";
 import { Vector3 } from "three";
-import { removeJunction } from "./junctions.js";
-import { newGame, step } from "./sim";
+import { removeJunction, sidingCost, sidingProblem } from "./junctions.js";
+import { sidingTracks } from "./sidings.js";
+import { newGame, step, upgradeSiding } from "./sim";
 import { createWorld } from "./world";
 import { createSites } from "./sites";
 import { signals } from "./signals";
@@ -46,7 +47,7 @@ function init() {
     g.seed,
     g.sites.filter((s) => s.type !== "junction"),
   );
-  let towns, gates;
+  let towns, gates, loops;
   const extend = network(v, g);
   tracks = () => {
     if (towns) removeModel(towns);
@@ -56,6 +57,9 @@ function init() {
     gates = signals(g);
     v.scene.add(gates);
     updateSignals = gates.userData.update;
+    if (loops) removeModel(loops);
+    loops = sidingTracks(g);
+    v.scene.add(loops);
     dirty = true;
   };
   tracks();
@@ -155,26 +159,55 @@ const goods = [
   "Древесина",
   "Доски",
 ];
+function inspectJunction(i) {
+  const s = g.sites[i];
+  const links = g.links.filter(({ a, b }) => a === i || b === i).length;
+  const rail = s.mode === "rail";
+  openPanel(
+    s.siding ? "Разъезд · " + s.name : s.name,
+    `<p>${s.siding ? "Два пути, по одному поезду в каждую сторону. Участки до него и после занимаются по отдельности." : rail ? "Железнодорожный узел" : "Дорожный узел"}</p>
+    ${rail && !s.siding ? `<button id="siding">Построить разъезд · ${money(sidingCost)}</button><p id="siding-note"></p>` : ""}
+    ${s.siding && links >= 2 ? "" : '<button id="extend-node" class="primary">Проложить участок</button>'}
+    ${links ? "" : '<button id="remove-node">Убрать узел</button>'}`,
+  );
+  if ($("#extend-node"))
+    $("#extend-node").onclick = () => business.planning(s.mode, i);
+  if ($("#remove-node"))
+    $("#remove-node").onclick = () => {
+      removeJunction(g, i);
+      refreshPins();
+      redrawNetwork();
+      close();
+    };
+  const upgrade = $("#siding");
+  if (!upgrade) return;
+  upgrade.onclick = () => {
+    try {
+      upgradeSiding(g, i);
+      tracks();
+      refreshPins();
+      inspect(i);
+      business.toast("Разъезд построен");
+    } catch (error) {
+      business.toast(error.message);
+    }
+  };
+  live(() => {
+    const problem = sidingProblem(g, i);
+    const short = g.balance < sidingCost;
+    upgrade.disabled = !!problem || short;
+    const note =
+      problem ??
+      (short
+        ? "Недостаточно средств"
+        : "На разъезде встречные поезда расходятся, а попутные идут друг за другом.");
+    if ($("#siding-note").textContent !== note)
+      $("#siding-note").textContent = note;
+  });
+}
 function inspect(i) {
   const s = g.sites[i];
-  if (s.type === "junction") {
-    const connected = g.links.some(({ a, b }) => a === i || b === i);
-    openPanel(
-      s.name,
-      `<p>${s.mode === "road" ? "Дорожный" : "Железнодорожный"} узел</p>
-      <button id="extend-node" class="primary">Проложить участок</button>
-      ${connected ? "" : '<button id="remove-node">Убрать узел</button>'}`,
-    );
-    $("#extend-node").onclick = () => business.planning(s.mode, i);
-    if (!connected)
-      $("#remove-node").onclick = () => {
-        removeJunction(g, i);
-        refreshPins();
-        redrawNetwork();
-        close();
-      };
-    return;
-  }
+  if (s.type === "junction") return inspectJunction(i);
   openPanel(
     s.name,
     `<div id="info"></div>${s.type === "city" ? '<section id="market"></section>' : ""}<section id="terminal"></section><section id="yard" hidden></section>${s.type === "city" ? "" : '<section id="warehouse"></section>'}<button id="focus" class="primary">Показать крупнее</button>`,
