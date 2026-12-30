@@ -1,4 +1,5 @@
 import { marketPanel } from "./market-panel.js";
+import { yardPanel } from "./cargo-panel.js";
 import { warehousePanel } from "./warehouse-panel";
 import { terminalPanel } from "./terminal-panel";
 import "./style.css";
@@ -176,7 +177,7 @@ function inspect(i) {
   }
   openPanel(
     s.name,
-    `<div id="info"></div>${s.type === "city" ? '<section id="market"></section>' : ""}<section id="terminal"></section>${s.type === "city" ? "" : '<section id="warehouse"></section>'}<button id="focus" class="primary">Показать крупнее</button>`,
+    `<div id="info"></div>${s.type === "city" ? '<section id="market"></section>' : ""}<section id="terminal"></section><section id="yard" hidden></section>${s.type === "city" ? "" : '<section id="warehouse"></section>'}<button id="focus" class="primary">Показать крупнее</button>`,
   );
   const updateTerminal = terminalPanel(
     g,
@@ -194,6 +195,12 @@ function inspect(i) {
     (m) => business.toast(m),
   );
   const updateMarket = marketPanel(g, i, business.planning);
+  const updateYard = yardPanel(
+    g,
+    i,
+    (from, to, via) => business.onward(from, to, via),
+    (m) => business.toast(m),
+  );
   let lastInfo;
   refresh = () => {
     updateMarket();
@@ -201,6 +208,7 @@ function inspect(i) {
     if (lastInfo !== info) $("#info").innerHTML = lastInfo = info;
     updateTerminal();
     updateWarehouse();
+    updateYard();
   };
   refresh();
   $("#focus").onclick = () => {

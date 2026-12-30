@@ -1,4 +1,15 @@
 import { offer } from "./market-panel.js";
+import {
+  batchOnLine,
+  cargoTypes,
+  isFeeder,
+  isOnward,
+  readyUnits,
+  yardBatches,
+  yardCapacity,
+  yardUsed,
+} from "./cargo.js";
+import { journal } from "./cargo-panel.js";
 import { Plane, Raycaster, Vector2, Vector3 } from "three";
 import { addJunction, isJunction } from "./junctions.js";
 import { affectedTrees } from "./network.js";
@@ -85,7 +96,38 @@ export function company({
       .querySelectorAll("nav button,.pin")
       .forEach((el) => el.classList.remove("active", "selected"));
   }
-  function planning(key, a, b, kind = mode) {
+  // Choices besides a direct service: hand cargo over at b, or take it on from a.
+  function transfers(a, b) {
+    const from = g.sites[a],
+      to = g.sites[b];
+    const list = [];
+    if (isJunction(from) || isJunction(to)) return list;
+    const onward = new Set(
+      [
+        ...yardBatches(g, a)
+          .filter((batch) => batch.dest === b)
+          .map((batch) => batch.origin),
+        ...g.lines
+          .filter((l) => isFeeder(l) && l.b === a && l.via.dest === b)
+          .map((l) => l.via.origin),
+      ].filter((origin) => origin !== a),
+    );
+    for (const origin of onward)
+      list.push({
+        via: { origin, dest: b },
+        label: `Вывезти: ${cargoTypes[g.sites[origin].type].name} (${name(origin)})`,
+      });
+    if (cargoTypes[from.type])
+      g.sites.forEach((site, dest) => {
+        if (dest !== a && dest !== b && accepts(from.type, site.type))
+          list.push({
+            via: { origin: a, dest },
+            label: "Перегрузка → " + site.name,
+          });
+      });
+    return list;
+  }
+  function planning(key, a, b, kind = mode, via) {
     close();
     active = key;
     bend = 0;
@@ -98,8 +140,12 @@ export function company({
       if (n != null) $('[data-site="' + n + '"]').classList.add("selected");
     hint.hidden = false;
     const purchasing = key === "new";
+    const choices = purchasing && b != null ? transfers(a, b) : [];
+    const direct = b != null && accepts(g.sites[a].type, g.sites[b].type);
+    // Waiting cargo is the reason to open a pair that has no direct service.
+    if (!via && !direct && choices[0]?.via.origin !== a) via = choices[0]?.via;
     const passenger =
-      g.sites[a]?.type === "city" && g.sites[b]?.type === "city";
+      !via && g.sites[a]?.type === "city" && g.sites[b]?.type === "city";
     const vehicle =
       mode === "road"
         ? passenger
@@ -116,7 +162,11 @@ export function company({
       const cost = purchasing ? price(mode, passenger) : 0;
       action =
         (purchasing
-          ? '<button id="swap" title="Поменять станции местами" aria-label="Поменять станции местами">⇄</button><span id="cargo"></span>'
+          ? '<button id="swap" title="Поменять станции местами" aria-label="Поменять станции местами">⇄</button>' +
+            (choices.length
+              ? '<select id="via" aria-label="Получатель груза"></select>'
+              : "") +
+            '<span id="cargo"></span>'
           : '<label>Изгиб <input id="bend" type="range" min="-32" max="32" step="1" value="0"></label><button id="autoBend" title="Подобрать свободный изгиб">Автоподбор</button><span id="distance"></span>') +
         `<button id="confirm" class="primary">${purchasing ? vehicle : "Построить"} · ${money(cost)}</button>`;
     }
@@ -183,23 +233,45 @@ export function company({
       });
     }
     if (purchasing) {
-      $("#byRoad").onclick = () => planning(key, a, b, "road");
-      $("#byRail").onclick = () => planning(key, a, b, "rail");
+      $("#byRoad").onclick = () => planning(key, a, b, "road", via);
+      $("#byRail").onclick = () => planning(key, a, b, "rail", via);
+      const select = $("#via");
+      if (select) {
+        const same = (x) =>
+          via && x.via.origin === via.origin && x.via.dest === via.dest;
+        // With cargo waiting and no direct service there is nothing else to pick.
+        if (direct || choices[0].via.origin === a)
+          select.add(
+            new Option(direct ? "Прямая доставка" : "Без перегрузки", "-1"),
+          );
+        choices.forEach((x, i) =>
+          select.add(new Option(x.label, i, false, same(x))),
+        );
+        select.onchange = () =>
+          planning(key, a, b, mode, choices[+select.value]?.via);
+      }
       if (b != null) {
         const from = g.sites[a].type,
           to = g.sites[b].type;
         $("#swap").onclick = () => planning(key, b, a, mode);
         try {
-          if (!accepts(from, to))
+          if (!via && !accepts(from, to))
             throw Error(
               accepts(to, from)
                 ? "Поменяйте станции местами"
                 : "Нет подходящего груза",
             );
-          const line = previewService(g, a, b, mode);
+          const line = previewService(g, a, b, mode, via);
           const cargo = $("#cargo");
-          cargo.textContent = line.cargo + " · " + line.capacity;
-          const cityDelivery = !passenger && to === "city";
+          cargo.textContent =
+            line.cargo +
+            " · " +
+            line.capacity +
+            (isFeeder(line) ? " · оплата после вывоза" : "");
+          if (isFeeder(line))
+            cargo.title =
+              "Первое плечо: груз ляжет на склад перегрузки. Выручка придёт, когда вторая линия довезёт его получателю.";
+          const cityDelivery = !via && !passenger && to === "city";
           const cost = price(mode, passenger);
           let lastBalance, lastOffer;
           live(() => {
@@ -230,9 +302,13 @@ export function company({
       $("#confirm").onclick = () => {
         try {
           if (purchasing) {
-            const line = buy(g, a, b, mode);
+            const line = buy(g, a, b, mode, via);
             close();
             update();
+            if (isFeeder(line)) {
+              onward(line.b, line.via.dest, line.via);
+              return toast("Подвоз открыт. Теперь нужен вывоз с перегрузки");
+            }
             toast("Линия №" + line.id + " открыта · " + line.cargo);
           } else {
             build(g, a, b, mode, bend);
@@ -245,6 +321,18 @@ export function company({
           toast(err.message);
         }
       };
+  }
+  // Offer the second leg by whichever mode already connects the two points.
+  function onward(a, b, via) {
+    for (const kind of ["road", "rail"]) {
+      try {
+        route(g, a, b, kind);
+      } catch {
+        continue;
+      }
+      return planning("new", a, b, kind, via);
+    }
+    planning("road", a, b);
   }
   function select(i) {
     if (!active) return inspect(i);
@@ -302,17 +390,42 @@ export function company({
       <select aria-label="Ожидание загрузки линии №${line.id}" data-loading="${line.id}" ${line.selling ? "disabled" : ""}>${options}</select>
     </label><button data-duplicate="${line.id}">Добавить транспорт · ${money(price(line.mode, line.passenger))}</button>`;
   }
+  function legNote(l) {
+    if (!l.via) return "";
+    return isFeeder(l)
+      ? `<br>Подвоз на перегрузку · получатель ${name(l.via.dest)}`
+      : `<br>Вывоз с перегрузки · отправитель ${name(l.via.origin)}`;
+  }
+  // Why a transhipment vehicle stands empty at its loading point.
+  function transferStatus(l) {
+    if (!l.via || !l.wait || l.returning) return "";
+    if (isFeeder(l))
+      return yardUsed(g, l.b) >= yardCapacity(g.sites[l.b])
+        ? "Склад перегрузки полон"
+        : "";
+    return readyUnits(g, l.a, l.via.origin, l.via.dest) ? "" : "Ждёт партию";
+  }
+  function batches() {
+    openPanel("Партии грузов", '<div id="journal"></div>');
+    let last;
+    live(() => {
+      const html = journal(g);
+      if (html !== last) $("#journal").innerHTML = last = html;
+    });
+  }
   function fleet() {
     openPanel(
       "Транспорт",
-      g.lines
-        .map(
-          (l) =>
-            `<section><b>№${l.id} · ${l.cargo} · ${l.mode === "road" ? "Авто" : "Поезд"}</b><p>${l.path.map(name).join(" → ")}</p><p id="line${l.id}"></p><button data-watch="${l.id}">${icon("Eye", 16)}Следить</button><button data-sell="${l.id}">${l.selling ? "После рейса" : "Продать"}</button>${lineActions(l)}</section>`,
-        )
-        .join("") ||
-        "<p>Парк пуст. Выберите «Маршруты», вид транспорта и две связанные станции.</p>",
+      '<button id="batches">Партии грузов</button>' +
+        (g.lines
+          .map(
+            (l) =>
+              `<section><b>№${l.id} · ${l.cargo} · ${l.mode === "road" ? "Авто" : "Поезд"}</b><p>${l.path.map(name).join(" → ")}${legNote(l)}</p><p id="line${l.id}"></p><button data-watch="${l.id}">${icon("Eye", 16)}Следить</button><button data-sell="${l.id}">${l.selling ? "После рейса" : "Продать"}</button>${lineActions(l)}</section>`,
+          )
+          .join("") ||
+          "<p>Парк пуст. Выберите «Маршруты», вид транспорта и две связанные станции.</p>"),
     );
+    $("#batches").onclick = batches;
     live(() => {
       if ($("#panel").querySelectorAll("section").length !== g.lines.length)
         return fleet();
@@ -320,17 +433,20 @@ export function company({
       for (const l of g.lines) {
         const add = $(`[data-duplicate="${l.id}"]`);
         add.disabled = l.selling || g.balance < price(l.mode, l.passenger);
+        const batch = l.passenger ? undefined : batchOnLine(g, l);
         const contract =
-          l.order !== undefined
+          (batch ? " · Партия №" + batch.id : "") +
+          (l.order !== undefined || (batch && isOnward(l))
             ? " · К оплате " + money(tripRevenue(g, l))
-            : !l.passenger &&
+            : !l.via &&
+                !l.passenger &&
                 !l.returning &&
                 l.wait &&
                 g.sites[l.b].type === "city"
               ? " · Прогноз: " + offer(g, l, markets)
-              : "";
+              : "");
         $("#line" + l.id).textContent =
-          `${l.queuedAt != null ? "Путь занят" : (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}${contract}`;
+          `${l.queuedAt != null ? "Путь занят" : transferStatus(l) || (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}${contract}`;
       }
     });
     for (const line of g.lines) {
@@ -408,10 +524,10 @@ export function company({
       [0, 3, "Свяжите города автобусом"],
     ];
     const i = tasks.findIndex(
-      ([a, b]) => !g.lines.some((l) => l.a === a && l.b === b),
+      ([a, b]) => !g.lines.some((l) => !l.via && l.a === a && l.b === b),
     );
     const done = tasks.every(([a, b]) =>
-      g.lines.some((l) => l.a === a && l.b === b && l.trips),
+      g.lines.some((l) => !l.via && l.a === a && l.b === b && l.trips),
     );
     const stage = done ? 4 : i < 0 ? 3 : i;
     if (stage !== previousGoal) {
@@ -456,6 +572,7 @@ export function company({
     planning,
     path,
     stop,
+    onward,
     get conflict() {
       return conflict || editing.conflict;
     },
