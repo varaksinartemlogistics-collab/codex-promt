@@ -6,6 +6,7 @@ import {
   buy,
   build,
   sell,
+  setLoadingLimit,
   tripRevenue,
   validate,
 } from "../src/sim.js";
@@ -17,6 +18,11 @@ function setup(stock = 120) {
   g.sites[5].stock = stock;
   g.sites[5].delivered = stock;
   return g;
+}
+// These tests are about orders and stock, not about waiting for a full load,
+// which new freight routes now do by default.
+function noWait(g, ...lines) {
+  for (const line of lines) setLoadingLimit(g, line.id, 0);
 }
 function advance(g, n) {
   for (let i = 0; i < n; i++) step(g);
@@ -35,6 +41,7 @@ test("road and rail share one order book; no fee or loading while saturated", ()
   const truck = buy(g, 5, 0, "road");
   const train = buy(g, 5, 0, "rail");
   const waiting = buy(g, 5, 0, "road");
+  noWait(g, truck, train, waiting);
   advance(g, 40);
   assert.deepEqual([truck.load, train.load, waiting.load], [8, 2, 0]);
   assert.deepEqual([truck.order, train.order], [10, 2]);
@@ -89,6 +96,7 @@ test("a full city keeps cargo at the mill until consumption reopens orders", () 
   const g = setup();
   supply(g, 48);
   const line = buy(g, 5, 0, "road");
+  noWait(g, line);
   const balance = g.balance;
   advance(g, 99);
   assert.equal(line.load, 0);
