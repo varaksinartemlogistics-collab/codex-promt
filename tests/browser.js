@@ -85,6 +85,25 @@ try {
   await click("#fleet");
   assert.equal(await page.locator("section").count(), 3);
   await click("#close");
+  await click("#infra");
+  await page
+    .locator("#segment-actions")
+    .getByText(/используется линиями/)
+    .waitFor();
+  assert.equal(await page.locator("#demolish").count(), 0);
+  await page.locator("#segment").selectOption("1");
+  await page.locator("#rebuild-bend").fill("13");
+  assert.equal(await page.locator("#rebuild").isEnabled(), true);
+  await click("#rebuild");
+  await page.getByText("Участок перестроен", { exact: true }).waitFor();
+  await click("#demolish");
+  await click("#cancel-demolish");
+  assert.equal(await page.locator("#segment option").count(), 7);
+  await click("#demolish");
+  await click("#confirm-demolish");
+  assert.equal(await page.locator("#segment option").count(), 6);
+  await page.getByText("Участок снесён", { exact: true }).waitFor();
+  await click("#close");
   await click("#files");
   await click("#save1");
   await page.locator("#load1").waitFor();

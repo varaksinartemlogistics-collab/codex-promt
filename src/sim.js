@@ -144,6 +144,49 @@ export function build(game, a, b, mode, bend) {
   return link;
 }
 
+export function linesUsingLink(game, link) {
+  return game.lines.filter(
+    (line) =>
+      line.mode === link.mode &&
+      line.path.some((a, i) => {
+        const b = line.path[i + 1];
+        return (a === link.a && b === link.b) || (a === link.b && b === link.a);
+      }),
+  );
+}
+
+function editableLinkIndex(game, link) {
+  const index = game.links.indexOf(link);
+  requireState(index !== -1, "Участок больше не существует");
+  const users = linesUsingLink(game, link);
+  requireState(
+    users.length === 0,
+    "Участок используется линиями " +
+      users.map(({ id }) => "№" + id).join(", "),
+  );
+  return index;
+}
+
+export function previewRebuild(game, link, bend) {
+  const index = editableLinkIndex(game, link);
+  const links = game.links.filter((_, i) => i !== index);
+  return plan({ ...game, links }, link.a, link.b, link.mode, bend);
+}
+
+export function rebuild(game, link, bend) {
+  const { link: replacement, cost } = previewRebuild(game, link, bend);
+  requireState(replacement.bend !== (link.bend ?? 0), "Измените изгиб участка");
+  requireState(game.balance >= cost, "Недостаточно средств на перестройку");
+  game.links[game.links.indexOf(link)] = replacement;
+  book(game, "Перестройка участка", -cost);
+  return replacement;
+}
+
+export function demolish(game, link) {
+  const index = editableLinkIndex(game, link);
+  game.links.splice(index, 1);
+}
+
 // Dijkstra on the small undirected station graph. Vehicles keep their assigned path.
 export function route(game, a, b, mode) {
   endpoints(game, a, b, mode);

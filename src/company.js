@@ -12,10 +12,12 @@ import {
   previewService,
 } from "./sim";
 import { icon, money, $ } from "./ui";
+import { infrastructure } from "./infrastructure";
 import { position } from "./traffic";
 const tools = [
   ["road", "Milestone", "Дороги"],
   ["rail", "TrainFront", "Железная дорога"],
+  ["infra", "Settings2", "Участки"],
   ["new", "Route", "Маршруты"],
   ["fleet", "Truck", "Транспорт"],
   ["stats", "ChartPie", "Финансы"],
@@ -28,6 +30,7 @@ export function company({
   close,
   live,
   tracks,
+  redrawNetwork,
   files,
   inspect,
 }) {
@@ -62,6 +65,7 @@ export function company({
     timer = setTimeout(() => ($("#toast").hidden = true), 3200);
   }
   function reset() {
+    editing.reset();
     conflict = false;
     active = "";
     start = end = undefined;
@@ -258,6 +262,14 @@ export function company({
           }),
       );
   }
+  const editing = infrastructure({
+    g,
+    openPanel,
+    live,
+    toast,
+    redrawNetwork,
+  });
+  $("#infra").onclick = () => editing.open();
   $("#fleet").onclick = fleet;
   $("#road").onclick = () => planning("road");
   $("#rail").onclick = () => planning("rail");
@@ -314,6 +326,7 @@ export function company({
     }
   }
   function path() {
+    if (editing.link) return editing.path();
     if (end == null) return null;
     try {
       if (active !== "new") return alignment(g, { a: start, b: end, bend });
@@ -331,7 +344,7 @@ export function company({
     path,
     stop,
     get conflict() {
-      return conflict;
+      return conflict || editing.conflict;
     },
   };
 }
