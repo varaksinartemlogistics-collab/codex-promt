@@ -7,6 +7,7 @@
 import { segment, length } from "./alignment.js";
 import { distanceAt, trainLength } from "./crossings.js";
 import { isJunction, isSiding } from "./junctions.js";
+import { doublePath } from "./double-track.js";
 import { awaitsPlatform } from "./platforms.js";
 
 const epsilon = 1e-6;
@@ -44,8 +45,11 @@ export function sections(game, line) {
       const index = line.returning ? last - first : first;
       start = travelled(line, distanceAt(line, offsets(game, line)[index]));
     }
+    const path = way.slice(first, end + 1);
+    // A section of double track: opposite trains do not obstruct each other.
+    if (doublePath(game, path)) path.double = true;
     return {
-      path: way.slice(first, end + 1),
+      path,
       start,
       slot: end < last ? way[end] + ">" + way[end + 1] : null,
     };
@@ -118,9 +122,32 @@ export function sharedTrack(first, second) {
   return false;
 }
 
+// Two sections of double track used in opposite directions: every link they
+// share is run the other way round, and every plain junction they share is
+// passed straight through by both. Anything else keeps the blocking.
+function opposed(game, a, b) {
+  for (let i = 1; i < a.length; i++) {
+    const j = b.indexOf(a[i - 1]);
+    if (j >= 0 && b[j + 1] === a[i]) return false;
+  }
+  for (let i = 1; i < a.length - 1; i++) {
+    const node = a[i];
+    if (!isJunction(game.sites[node]) || isSiding(game.sites[node])) continue;
+    const j = b.indexOf(node);
+    if (
+      j > 0 &&
+      j < b.length - 1 &&
+      (b[j - 1] !== a[i + 1] || b[j + 1] !== a[i - 1])
+    )
+      return false;
+  }
+  return true;
+}
+
 // Sections exclude each other over a link or a plain junction. A siding has
 // its own two tracks and is counted by slot instead.
 function overlap(game, a, b) {
+  if (a.double && b.double && opposed(game, a, b)) return false;
   return (
     sharedTrack({ path: a }, { path: b }) ||
     a.some(

@@ -50,6 +50,7 @@ import {
   validJunction,
   validSiding,
 } from "./junctions.js";
+import { doubleProblem, doubleTrackCost, validDouble } from "./double-track.js";
 import { passSidings, requestTrack, sidingWait } from "./blocks.js";
 import {
   batchOnLine,
@@ -318,6 +319,16 @@ export function upgradeSiding(game, index) {
   book(game, "Строительство разъезда", -sidingCost);
 }
 
+// A second track on a railway link. Trains keep running: opposite trains of a
+// fully double section simply stop obstructing each other.
+export function buildSecondTrack(game, link) {
+  const problem = doubleProblem(game, link);
+  requireState(!problem, problem);
+  link.double = true;
+  book(game, "Строительство второго пути", -doubleTrackCost);
+  return link;
+}
+
 // Replace one link with a node and two links along the same course.
 // Vehicles keep running: a moving train held the whole link to itself, so
 // whichever half it is on now is still its own, and every train can still
@@ -472,6 +483,7 @@ export function rebuild(game, link, bend) {
     "Измените изгиб участка",
   );
   requireState(game.balance >= cost, "Недостаточно средств на перестройку");
+  if (link.double) replacement.double = true;
   game.links[game.links.indexOf(link)] = replacement;
   book(game, "Перестройка участка", -cost);
   return replacement;
@@ -970,6 +982,7 @@ export function validate(game) {
     alignment(game, { a, b, bend });
     endpoints(game, a, b, mode);
     if (shape !== undefined) requireState(validShape(game, link));
+    requireState(validDouble(link));
     const key = [mode, Math.min(a, b), Math.max(a, b)].join("/");
     requireState(!seen.has(key));
     seen.add(key);

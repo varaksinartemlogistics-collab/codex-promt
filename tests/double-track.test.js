@@ -1,0 +1,287 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  build,
+  buildSecondTrack,
+  buy,
+  demolish,
+  insertJunction,
+  insertSiding,
+  newGame,
+  rebuild,
+  step,
+  upgradeSiding,
+  validate,
+} from "../src/sim.js";
+import { addJunction } from "../src/junctions.js";
+import { sections } from "../src/blocks.js";
+import { doubleTrackCost } from "../src/double-track.js";
+import { secondTracks } from "../src/double-visual.js";
+import { report } from "../src/finance.js";
+import { encode, decode } from "../src/storage.js";
+
+// Берёзов – two nodes – Северск on a new railway. `double` is the number of
+// links (from Берёзов) that get a second track.
+function line({ double = 0, sidings = 0 } = {}) {
+  const g = newGame(1950);
+  g.balance = 100_000_000;
+  g.ledger[0].amount = 5_000_000;
+  g.ledger.push({ tick: 0, label: "Тестовый взнос", amount: 95_000_000 });
+  const near = addJunction(g, "rail", { x: 7, z: -3 });
+  const far = addJunction(g, "rail", { x: 6, z: -13 });
+  build(g, 0, near, "rail", 0);
+  build(g, near, far, "rail", 0);
+  build(g, far, 6, "rail", 0);
+  for (const node of [near, far].slice(0, sidings)) upgradeSiding(g, node);
+  const ends = [0, near, far, 6];
+  const own = g.links.filter(
+    (l) => l.mode === "rail" && ends.includes(l.a) && ends.includes(l.b),
+  );
+  own.slice(0, double).forEach((link) => buildSecondTrack(g, link));
+  return { g, near, far, links: own };
+}
+
+const trips = (g) => g.lines.reduce((n, l) => n + l.trips, 0);
+
+function crowd(g) {
+  for (const i of [0, 6]) {
+    const site = g.sites[i];
+    site.waiting[6 - i] = 60;
+    site.stock = site.waiting.reduce((a, b) => a + b, 0);
+  }
+}
+
+function fleet(g, trains) {
+  for (let i = 0; i < trains / 2; i++) {
+    buy(g, 0, 6, "rail");
+    buy(g, 6, 0, "rail");
+  }
+}
+
+function run(g, ticks, each = () => {}) {
+  for (let i = 0; i < ticks; i++) {
+    crowd(g);
+    step(g);
+    each();
+  }
+}
+
+// Trains of one direction never share a link, whatever the track.
+function assertSameDirectionSeparated(g) {
+  const used = new Set();
+  for (const l of g.lines) {
+    if (l.mode !== "rail" || l.wait || l.queuedAt != null) continue;
+    const route = sections(g, l);
+    const travelled = l.returning ? l.length - l.distance : l.distance;
+    const k = route.findLastIndex(({ start }) => start <= travelled + 1e-6);
+    const path = route[k].path;
+    for (let i = 1; i < path.length; i++) {
+      const key = path[i - 1] + ">" + path[i];
+      assert.ok(!used.has(key), "two trains in one direction on " + key);
+      used.add(key);
+    }
+  }
+}
+
+// Number of steps in which trains of both directions move at once.
+function together(g, ticks) {
+  let count = 0;
+  run(g, ticks, () => {
+    assertSameDirectionSeparated(g);
+    const moving = g.lines.filter((l) => !l.wait && l.queuedAt == null);
+    // Direction in the world: from Берёзов (site 0) or from Северск (6).
+    const from = (l) => (l.returning ? l.b : l.a);
+    if (moving.some((l) => from(l) === 0) && moving.some((l) => from(l) === 6))
+      count++;
+  });
+  return count;
+}
+
+test("a second track costs 400 000, goes to assets and marks the link", () => {
+  const { g, links } = line();
+  const before = g.balance;
+  const assets = report(g)[0].assets;
+  buildSecondTrack(g, links[0]);
+  assert.equal(doubleTrackCost, 400_000);
+  assert.equal(links[0].double, true);
+  assert.equal(g.balance, before - doubleTrackCost);
+  assert.deepEqual(g.ledger.at(-1), {
+    tick: 0,
+    label: "Строительство второго пути",
+    amount: -doubleTrackCost,
+  });
+  assert.equal(report(g)[0].assets - assets, -doubleTrackCost);
+  assert.equal(report(g)[0].expenses, 0);
+});
+
+test("refusals change nothing", () => {
+  const { g, links } = line({ double: 1 });
+  const road = g.links.find((l) => l.mode === "road");
+  const snapshot = () => JSON.stringify(g);
+  const before = snapshot();
+  assert.throws(() => buildSecondTrack(g, road), /только на железной/);
+  assert.throws(() => buildSecondTrack(g, links[0]), /уже двухпутный/);
+  assert.throws(
+    () => buildSecondTrack(g, { ...links[1] }),
+    /больше не существует/,
+  );
+  assert.equal(snapshot(), before);
+  g.balance = doubleTrackCost - 1;
+  const poor = snapshot();
+  assert.throws(() => buildSecondTrack(g, links[1]), /Недостаточно средств/);
+  assert.equal(snapshot(), poor);
+  assert.equal(links[1].double, undefined);
+});
+
+test("loading rejects a damaged second-track mark", () => {
+  const { g, links } = line({ double: 1 });
+  const text = (mutate) => {
+    const copy = structuredClone(g);
+    mutate(copy);
+    return JSON.stringify(copy);
+  };
+  assert.doesNotThrow(() => validate(structuredClone(g)));
+  for (const bad of [false, "да", 1, null, {}, []]) {
+    const copy = structuredClone(g);
+    copy.links[g.links.indexOf(links[0])].double = bad;
+    assert.throws(() => validate(copy), undefined, JSON.stringify(bad));
+  }
+  const road = structuredClone(g);
+  road.links.find((l) => l.mode === "road").double = true;
+  assert.throws(() => validate(road));
+  assert.ok(text(() => {}));
+  const file = encode(g);
+  const parsed = JSON.parse(file);
+  parsed.game.links[g.links.indexOf(links[0])].double = "да";
+  assert.throws(() => decode(JSON.stringify(parsed)));
+});
+
+test("opposing trains on a double route run at once and complete more trips", () => {
+  const results = [0, 3].map((double) => {
+    const { g } = line({ double });
+    fleet(g, 2);
+    const both = together(g, 3000);
+    return { both, trips: trips(g) };
+  });
+  assert.equal(results[0].both, 0);
+  assert.ok(results[1].both > 100);
+  assert.ok(results[1].trips > results[0].trips * 1.3);
+});
+
+test("a route with one single link keeps the old blocking", () => {
+  for (const double of [1, 2]) {
+    const { g } = line({ double });
+    fleet(g, 2);
+    assert.equal(together(g, 2000), 0);
+  }
+});
+
+test("trains of one direction still take one block each", () => {
+  const { g } = line({ double: 3 });
+  fleet(g, 6);
+  together(g, 3000);
+  assert.ok(trips(g) > 0);
+});
+
+// A direct railway Берёзов – Северск, as in the splice tests.
+function direct() {
+  const g = newGame(1950);
+  g.balance = 100_000_000;
+  g.ledger[0].amount = 5_000_000;
+  g.ledger.push({ tick: 0, label: "Тестовый взнос", amount: 95_000_000 });
+  demolish(g, g.links[1]);
+  const link = build(g, 0, 6, "rail", 0);
+  return { g, link };
+}
+
+test("a second track under running trains and a cut keep working", () => {
+  const { g, link } = direct();
+  fleet(g, 4);
+  run(g, 400);
+  buildSecondTrack(g, link);
+  const count = g.links.length;
+  insertJunction(g, link, 0.5);
+  assert.equal(g.links.length, count + 1);
+  assert.equal(g.links.filter((l) => l.double).length, 2);
+  run(g, 1500, () => assertSameDirectionSeparated(g));
+  validate(structuredClone(g));
+  assert.ok(trips(g) > 0);
+});
+
+test("a siding on a double railway leaves two double sections", () => {
+  const { g, link } = direct();
+  buildSecondTrack(g, link);
+  const siding = insertSiding(g, link, 0.5);
+  assert.equal(siding.double, true);
+  assert.equal(g.links.filter((l) => l.double).length, 2);
+  fleet(g, 4);
+  run(g, 1500, () => assertSameDirectionSeparated(g));
+  assert.ok(trips(g) > 0);
+  assert.deepEqual(decode(encode(g)), g);
+});
+
+test("a rebuilt link stays double", () => {
+  const { g, links } = line({ double: 3 });
+  const next = rebuild(g, links[1], 0.2);
+  assert.equal(next.double, true);
+});
+
+test("the second track is drawn once per double link", () => {
+  assert.equal(secondTracks(line().g).count, 0);
+  const { g } = line({ double: 3 });
+  assert.ok(secondTracks(g).count >= 3 * 3);
+});
+
+test("save and load with trains give the same game", () => {
+  const { g } = line({ double: 3 });
+  fleet(g, 4);
+  run(g, 1200);
+  const copy = decode(encode(g));
+  assert.deepEqual(copy, g);
+  for (let i = 0; i < 2000; i++) {
+    crowd(g);
+    crowd(copy);
+    step(g);
+    step(copy);
+  }
+  assert.deepEqual(copy, g);
+  assert.ok(g.links.some((l) => l.double));
+});
+
+// FNV-1a over the JSON of the state after 3 000 steps, taken on main (d8b699a)
+// with the same scenarios: single track must not change at all.
+function fingerprint(game) {
+  let hash = 2166136261;
+  for (const byte of new TextEncoder().encode(JSON.stringify(game)))
+    hash = Math.imul(hash ^ byte, 16777619);
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+test("single-track networks play exactly as on main", () => {
+  const expected = ["e971df89", "dab66295", "1e0ddfcf"];
+  [
+    [0, 4],
+    [1, 4],
+    [2, 6],
+  ].forEach(([sidings, trains], i) => {
+    const { g } = line({ sidings });
+    fleet(g, trains);
+    for (let t = 0; t < 3000; t++) {
+      step(g);
+      crowd(g);
+    }
+    assert.equal(fingerprint(g), expected[i]);
+  });
+});
+
+test("a second track gives more trips for 2, 4 and 6 trains", () => {
+  for (const trains of [2, 4, 6]) {
+    const result = [0, 3].map((double) => {
+      const { g } = line({ double });
+      fleet(g, trains);
+      run(g, 5000);
+      return trips(g);
+    });
+    assert.ok(result[1] > result[0], trains + " trains: " + result);
+  }
+});

@@ -40,9 +40,10 @@ export function cut(game, link, share) {
   return { node, before, after };
 }
 
-function half(a, b, shape, mode) {
+function half(a, b, shape, mode, double) {
   const link = { a, b, mode, bend: 0 };
   if (shape.length) link.shape = shape;
+  if (double) link.double = true;
   return link;
 }
 
@@ -102,8 +103,8 @@ export function splice(game, link, share, siding = true) {
     node: at,
     site,
     links: [
-      half(link.a, index, before, link.mode),
-      half(index, link.b, after, link.mode),
+      half(link.a, index, before, link.mode, link.double),
+      half(index, link.b, after, link.mode, link.double),
     ],
   };
 }

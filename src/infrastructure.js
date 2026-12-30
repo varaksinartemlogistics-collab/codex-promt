@@ -2,12 +2,14 @@ import { alignment } from "./alignment.js";
 import {
   demolish,
   insertJunction,
+  buildSecondTrack,
   insertSiding,
   linesUsingLink,
   previewRebuild,
   rebuild,
 } from "./sim.js";
 import { sidingCost } from "./junctions.js";
+import { doubleProblem, doubleTrackCost } from "./double-track.js";
 import { splice } from "./splice.js";
 import { $, money } from "./ui.js";
 
@@ -38,6 +40,7 @@ export function infrastructure({
       "Участки сети",
       link
         ? `<label class="infrastructure-select">Участок <select id="segment">${choices}</select></label>
+           <section id="double-box" hidden></section>
            <div id="segment-actions"></div>
            <section id="splice-box" hidden></section>`
         : "<p>Сеть пуста. Постройте дорогу или железнодорожный путь.</p>",
@@ -58,9 +61,34 @@ export function infrastructure({
         toast(error.message);
       }
     }
+    updates.push(doubling(link, commit));
     updates.push(splicing(link, commit));
     edit(link, commit, updates);
     live(() => updates.forEach((update) => update()));
+  }
+  // A second track on a railway link, also under running trains.
+  function doubling(link, commit) {
+    if (link.mode !== "rail") return () => {};
+    const box = $("#double-box");
+    box.hidden = false;
+    if (link.double) {
+      box.innerHTML = `<small>ВТОРОЙ ПУТЬ</small><p id="double-status">Участок двухпутный: встречные поезда не мешают друг другу, попутные идут по одному.</p>`;
+      return () => {};
+    }
+    box.innerHTML = `<small>ВТОРОЙ ПУТЬ</small>
+      <p id="double-status" aria-live="polite"></p>
+      <button id="double-track">Построить второй путь · ${money(doubleTrackCost)}</button>`;
+    $("#double-track").onclick = () =>
+      commit(() => buildSecondTrack(g, link), "Второй путь построен");
+    return () => {
+      const problem = doubleProblem(g, link);
+      const status = problem
+        ? problem + "."
+        : "Поезда можно не снимать. Встречные поезда на участке из двух путей не будут ждать друг друга.";
+      if ($("#double-status").textContent !== status)
+        $("#double-status").textContent = status;
+      $("#double-track").disabled = !!problem;
+    };
   }
   // Choose a place on the track for a node, where a branch can start, or for
   // a passing siding. Works under running vehicles.
