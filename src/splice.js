@@ -1,4 +1,5 @@
-// Cutting a passing siding into railway that is already built, trains and all.
+// Cutting a node or a passing siding into a road or railway that is already
+// built, vehicles and all.
 // The track keeps its exact course: the halves of a bent link remember the
 // sampled points they inherited as `shape`.
 import { alignment, length } from "./alignment.js";
@@ -39,18 +40,19 @@ export function cut(game, link, share) {
   return { node, before, after };
 }
 
-function half(a, b, shape) {
-  const link = { a, b, mode: "rail", bend: 0 };
+function half(a, b, shape, mode) {
+  const link = { a, b, mode, bend: 0 };
   if (shape.length) link.shape = shape;
   return link;
 }
 
-// The siding and the two links that would replace this one, or the reason why
-// there is no room for them here. The siding takes the next site index.
-export function splice(game, link, share) {
+// The node and the two links that would replace this one, or the reason why
+// there is no room for them here. The node takes the next site index. A plain
+// node can be cut into any track; a siding only into railway.
+export function splice(game, link, share, siding = true) {
   if (!game.links.includes(link))
     return { problem: "Участок больше не существует" };
-  if (link.mode !== "rail")
+  if (siding && link.mode !== "rail")
     return { problem: "Разъезд строится только на железной дороге" };
   const number = game.sites.filter(isJunction).length + 1;
   if (number > maxJunctions) return { problem: "Достигнут предел узлов" };
@@ -60,17 +62,18 @@ export function splice(game, link, share) {
   if (
     [link.a, link.b].some((i) => {
       const site = game.sites[i];
-      return gap(site, at) < (isJunction(site) ? sidingApproach : 10);
+      const room = siding ? sidingApproach : 6;
+      return gap(site, at) < (isJunction(site) ? room : 10);
     })
   )
     return fail("Слишком близко к станции или узлу");
   const site = {
     type: "junction",
-    mode: "rail",
+    mode: link.mode,
     name: junctionName(number),
     ...at,
-    siding: true,
   };
+  if (siding) site.siding = true;
   if (!validJunction(game.sites, site, number))
     return fail("Здесь мешают мост, край карты или соседний объект");
   if (
@@ -98,14 +101,18 @@ export function splice(game, link, share) {
   return {
     node: at,
     site,
-    links: [half(link.a, index, before), half(index, link.b, after)],
+    links: [
+      half(link.a, index, before, link.mode),
+      half(index, link.b, after, link.mode),
+    ],
   };
 }
 
 // Stored shapes come from a sampled curve: short steps inside the valley.
 export function validShape(game, link) {
   const { shape, bend, mode } = link;
-  if (mode !== "rail" || bend || !Array.isArray(shape)) return false;
+  if ((mode !== "rail" && mode !== "road") || bend || !Array.isArray(shape))
+    return false;
   if (!shape.length || shape.length > 200) return false;
   if (
     !shape.every(

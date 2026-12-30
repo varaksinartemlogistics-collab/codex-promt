@@ -121,3 +121,16 @@ test("merging traffic yields to the nearer approach and a new departure waits fo
   assert.ok(holdRoad(g, truck, truck.distance + 0.35));
   assert.ok(holdRoad(g, start, 0, true));
 });
+
+test("oncoming vehicles through a node keep their lanes and never wait for each other", () => {
+  const g = setup();
+  const east = add(g, [0, 1, 2]);
+  const west = add(g, [2, 1, 0]);
+  const toNode = length(itinerary(g, [0, 1], "road"));
+  for (const gap of [0.5, 1.2, 2]) {
+    place(east, toNode - gap);
+    place(west, 30 - gap);
+    assert.equal(holdRoad(g, east, east.distance + 0.35), false);
+    assert.equal(holdRoad(g, west, west.distance + 0.35), false);
+  }
+});

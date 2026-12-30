@@ -1,6 +1,7 @@
 import { alignment } from "./alignment.js";
 import {
   demolish,
+  insertJunction,
   insertSiding,
   linesUsingLink,
   previewRebuild,
@@ -57,56 +58,72 @@ export function infrastructure({
         toast(error.message);
       }
     }
-    if (link.mode === "rail") updates.push(splicing(link, commit));
+    updates.push(splicing(link, commit));
     edit(link, commit, updates);
     live(() => updates.forEach((update) => update()));
   }
-  // Choose a place on the track for a passing siding. Works under running trains.
+  // Choose a place on the track for a node, where a branch can start, or for
+  // a passing siding. Works under running vehicles.
   function splicing(link, commit) {
     const box = $("#splice-box");
+    const rail = link.mode === "rail";
     box.hidden = false;
     const spots = [];
     for (let percent = 1; percent < 100; percent++)
-      if (!splice(g, link, percent / 100).problem) spots.push(percent);
+      if (!splice(g, link, percent / 100, false).problem) spots.push(percent);
     if (!spots.length) {
-      box.innerHTML = `<small>РАЗЪЕЗД</small><p id="splice-status">Врезать разъезд здесь негде: ${splice(g, link, 0.5).problem.toLowerCase()}.</p>`;
+      box.innerHTML = `<small>УЗЕЛ НА УЧАСТКЕ</small><p id="splice-status">Врезать узел здесь негде: ${splice(g, link, 0.5, false).problem.toLowerCase()}.</p>`;
       return () => {};
     }
-    box.innerHTML = `<small>РАЗЪЕЗД</small>
+    box.innerHTML = `<small>УЗЕЛ НА УЧАСТКЕ</small>
       <label>Место <input id="splice-at" type="range" min="${spots[0]}" max="${spots.at(-1)}" step="1"></label>
       <p id="splice-status" aria-live="polite"></p>
-      <button id="splice" class="primary">Врезать разъезд · ${money(sidingCost)}</button>`;
+      <button id="splice-node" class="primary">Врезать узел · бесплатно</button>
+      ${rail ? `<button id="splice">Врезать разъезд · ${money(sidingCost)}</button>` : ""}`;
     const slider = $("#splice-at");
     slider.value = spots.reduce((best, p) =>
       Math.abs(p - 50) < Math.abs(best - 50) ? p : best,
     );
-    let problem;
+    let problem, sidingProblem;
     function place() {
-      const result = splice(g, link, slider.value / 100);
+      const share = slider.value / 100;
+      const result = splice(g, link, share, false);
       problem = result.problem;
+      if (rail && !problem) sidingProblem = splice(g, link, share).problem;
       mark = { ...result.node, ok: !problem };
     }
     function refresh() {
       const short = g.balance < sidingCost;
-      const status =
+      const vehicles = rail ? "Поезда" : "Машины";
+      let status =
         problem ??
-        (short
-          ? "Недостаточно средств"
-          : "Поезда можно не снимать: путь остаётся на месте.");
+        `${vehicles} можно не снимать: путь остаётся на месте. От узла можно построить ответвление.`;
+      if (rail && !problem && sidingProblem)
+        status += ` Разъезд здесь не встанет: ${sidingProblem.toLowerCase()}.`;
+      else if (rail && !problem && short)
+        status += " На разъезд недостаточно средств.";
       if ($("#splice-status").textContent !== status)
         $("#splice-status").textContent = status;
-      $("#splice").disabled = !!problem || short;
+      $("#splice-node").disabled = !!problem;
+      if (rail) $("#splice").disabled = !!problem || !!sidingProblem || short;
     }
     slider.oninput = () => {
       place();
       refresh();
     };
-    $("#splice").onclick = () =>
+    $("#splice-node").onclick = () =>
       commit(() => {
-        const next = insertSiding(g, link, slider.value / 100);
+        const next = insertJunction(g, link, slider.value / 100);
         refreshPins();
         return next;
-      }, "Разъезд построен");
+      }, "Узел построен: от него можно вести новый участок");
+    if (rail)
+      $("#splice").onclick = () =>
+        commit(() => {
+          const next = insertSiding(g, link, slider.value / 100);
+          refreshPins();
+          return next;
+        }, "Разъезд построен");
     place();
     return refresh;
   }

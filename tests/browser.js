@@ -405,6 +405,34 @@ try {
   assert.match(await page.locator("#panel section").textContent(), /Узел 1/);
   await click("#close");
   await page.screenshot({ path: "artifacts/splice.png" });
+  // A node cut into the middle of a road, and a branch from it.
+  await click("#files");
+  await page.locator("#seed").fill("1950");
+  await click("#start");
+  await page.getByText("Карта №1950 открыта", { exact: true }).waitFor();
+  await click("#infra");
+  await page.locator("#segment").selectOption("1");
+  await page
+    .locator("#splice-box")
+    .getByText(/Машины можно не снимать/)
+    .waitFor();
+  assert.equal(await page.locator("#splice").count(), 0);
+  await click("#splice-node");
+  await page
+    .getByText("Узел построен: от него можно вести новый участок", {
+      exact: true,
+    })
+    .waitFor();
+  assert.equal(await page.locator("#segment option").count(), 6);
+  await click("#close");
+  await click("#road");
+  await click('[data-site="9"]');
+  await click('[data-site="3"]');
+  await click("#confirm");
+  await click("#infra");
+  assert.equal(await page.locator("#segment option").count(), 7);
+  await click("#close");
+  await page.screenshot({ path: "artifacts/splice-road.png" });
   // A timetable for two trucks on one route.
   await click("#files");
   await page.locator("#seed").fill("1950");
