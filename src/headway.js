@@ -1,4 +1,5 @@
 import { segment, length } from "./alignment.js";
+import { signalBlocked } from "./road-signals.js";
 import { center } from "./crossings.js";
 
 const separation = 2.4;
@@ -46,6 +47,12 @@ function progress(line, distance) {
   return line.returning ? line.length - position : position;
 }
 
+function diverges(game, line, lane, target) {
+  if (game.sites?.[lane.to]?.type !== "junction") return false;
+  const next = line.path.indexOf(lane.to) + (line.returning ? -1 : 1);
+  return line.path[next] !== undefined && line.path[next] !== target.to;
+}
+
 // Positive means the other centre is in front. Older overlapping vehicles
 // separate deterministically, even after restoring a pre-headway save.
 function ahead(gap, line, other) {
@@ -91,14 +98,22 @@ export function holdRoad(game, line, proposedDistance, departing = false) {
     if (toJunction >= separation) continue;
     // Follow across the boundary between links. On converging roads the
     // closest approach clears first, then the lower id for equal distances.
+    // Only a vehicle heading down our next road is one we follow. Holding for
+    // one that turns elsewhere closes queues at signals into a ring.
     if (
       target.from === lane.to &&
+      !diverges(game, line, lane, target) &&
       toJunction + position - target.start < separation
     )
       return true;
     if (
       target.to === lane.to &&
       lane.from !== target.from &&
+      !signalBlocked(
+        game,
+        other,
+        other.distance + (other.returning ? -0.35 : 0.35),
+      ) &&
       ahead(lane.end - current - remaining, line, other)
     )
       return true;
