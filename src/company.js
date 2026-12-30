@@ -11,6 +11,8 @@ import {
 } from "./cargo.js";
 import { journal } from "./cargo-panel.js";
 import { sidingWait } from "./blocks.js";
+import { held } from "./schedule.js";
+import { schedulePanel } from "./schedule-panel.js";
 import { Plane, Raycaster, Vector2, Vector3 } from "three";
 import { addJunction, isJunction } from "./junctions.js";
 import { affectedTrees } from "./network.js";
@@ -422,10 +424,14 @@ export function company({
       if (html !== last) $("#journal").innerHTML = last = html;
     });
   }
+  function schedules() {
+    openPanel("Расписания линий", '<div id="timetable"></div>');
+    live(schedulePanel($("#timetable"), g, toast));
+  }
   function fleet() {
     openPanel(
       "Транспорт",
-      '<button id="batches">Партии грузов</button>' +
+      '<button id="batches">Партии грузов</button><button id="schedules">Расписания</button>' +
         (g.lines
           .map(
             (l) =>
@@ -435,6 +441,7 @@ export function company({
           "<p>Парк пуст. Выберите «Маршруты», вид транспорта и две связанные станции.</p>"),
     );
     $("#batches").onclick = batches;
+    $("#schedules").onclick = schedules;
     live(() => {
       if ($("#panel").querySelectorAll("section").length !== g.lines.length)
         return fleet();
@@ -455,7 +462,7 @@ export function company({
               ? " · Прогноз: " + offer(g, l, markets)
               : "");
         $("#line" + l.id).textContent =
-          `${waiting(g, l) || transferStatus(l) || (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}${contract}`;
+          `${waiting(g, l) || transferStatus(l) || (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || (l.wait === 1 && held(g, l) ? "Ждёт по расписанию" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}${contract}`;
       }
     });
     for (const line of g.lines) {

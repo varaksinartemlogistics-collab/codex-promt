@@ -392,6 +392,42 @@ try {
   assert.match(await page.locator("#panel section").textContent(), /Узел 1/);
   await click("#close");
   await page.screenshot({ path: "artifacts/splice.png" });
+  // A timetable for two trucks on one route.
+  await click("#files");
+  await page.locator("#seed").fill("1950");
+  await click("#start");
+  await page.getByText("Карта №1950 открыта", { exact: true }).waitFor();
+  await click("#new");
+  await click("#byRoad");
+  await click('[data-site="0"]');
+  await click('[data-site="3"]');
+  await click("#confirm");
+  await click("#fleet");
+  await click("[data-duplicate]");
+  await click("#schedules");
+  assert.equal(await page.locator("#timetable article").count(), 1);
+  await page.locator("[data-interval]").selectOption("200");
+  await page
+    .locator("#timetable")
+    .getByText(/Машин: 2 · оборот по расчёту/)
+    .waitFor();
+  await click('[data-speed="8"]');
+  await page
+    .locator("#timetable")
+    .getByText(/Последний интервал отправления: 2 сут/)
+    .waitFor({ timeout: 90000 });
+  await click("#pause");
+  await page.screenshot({ path: "artifacts/schedule.png" });
+  await click("#close");
+  await click("#fleet");
+  await click('[data-speed="2"]');
+  await page
+    .locator("#panel")
+    .getByText(/Ждёт по расписанию/)
+    .first()
+    .waitFor({ state: "attached", timeout: 90000 });
+  await click("#pause");
+  await click("#close");
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));
