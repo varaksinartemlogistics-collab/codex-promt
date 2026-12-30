@@ -1,7 +1,7 @@
 import { transferInbound } from "./cargo.js";
 
 // Each city can cover up to 48 units of local demand per product.
-// Daily consumption grows with population, but is bounded in this alpha.
+// Daily consumption grows with population without a ceiling.
 export const products = {
   brick: { name: "Кирпич", base: 50, daily: 2 },
   mill: { name: "Мука", base: 44, daily: 3 },
@@ -9,8 +9,17 @@ export const products = {
 };
 const limit = 48;
 
-function daily(city, type) {
-  return products[type].daily + Math.min(2, Math.floor(city.population / 3000));
+// Every full 3 000 residents add one unit a day per product. There is no
+// ceiling: a larger city takes more, so a second truck or a train can pay.
+// Below 9 000 residents the result equals the old rule capped at +2.
+export const residentsPerUnit = 3000;
+
+export function extraDaily(population) {
+  return Math.floor(population / residentsPerUnit);
+}
+
+export function daily(city, type) {
+  return products[type].daily + extraDaily(city.population);
 }
 
 export function consume(city) {

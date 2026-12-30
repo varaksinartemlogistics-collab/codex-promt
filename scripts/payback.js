@@ -140,8 +140,18 @@ export const chains = [
 const same = (l, a, b, mode) =>
   l.mode === mode && ((l.a === a && l.b === b) || (l.a === b && l.b === a));
 
-export function measure([, plan, legs], days, wait = 0) {
+// `size` is the population of all three cities at the start; 0 keeps the map
+// as it is. A larger city is made as the game does it: by earlier deliveries,
+// two residents per unit.
+export function measure([, plan, legs], days, wait = 0, size = 0) {
   const g = newGame(1950);
+  for (const i of [0, 3, 6]) {
+    const city = g.sites[i];
+    const extra =
+      size > city.population ? Math.floor((size - city.population) / 2) : 0;
+    city.delivered += extra;
+    city.population += 2 * extra;
+  }
   const before = g.balance;
   for (const [a, b, mode] of plan.track)
     if (!g.links.some((l) => same(l, a, b, mode))) build(g, a, b, mode);
@@ -190,16 +200,24 @@ const span = (n) =>
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const days = +(process.argv[2] ?? 365);
-  console.log(`Карта 1950, ${days} дней с начала игры.\n`);
-  console.log(
-    "| Цепочка | Машин по плечам | Ожидание погрузки | Средняя загрузка по плечам | Итог плеч в день, ₽ | Итог в день, ₽ | Вложено, ₽ | Окупаемость, дней | В города, ед./день |",
-  );
-  console.log("|---|---|---|---|---|---|---|---|---|");
-  for (const chain of chains)
-    for (const wait of [0, 100]) {
-      const r = measure(chain, days, wait);
-      console.log(
-        `| ${chain[0]} | ${r.fleet} | ${wait ? wait + " шагов" : "нет"} | ${r.loads} | ${r.legProfit.map(rub).join(" / ")} | ${rub(r.perDay)} | ${rub(r.capital)} | ${span(r.payback)} | ${r.toTowns.toFixed(1)} |`,
-      );
-    }
+  // Population of the three cities at the start; 0 is the map as it is.
+  const sizes = process.argv.slice(3).map(Number);
+  if (!sizes.length) sizes.push(0, 10000);
+  console.log(`Карта 1950, ${days} дней с начала игры.`);
+  for (const size of sizes) {
+    console.log(
+      `\n${size ? `Города по ${size.toLocaleString("ru-RU")} жителей` : "Города на старте (2 100–3 400 жителей)"}\n`,
+    );
+    console.log(
+      "| Цепочка | Машин по плечам | Ожидание погрузки | Средняя загрузка по плечам | Итог плеч в день, ₽ | Итог в день, ₽ | Вложено, ₽ | Окупаемость, дней | В города, ед./день |",
+    );
+    console.log("|---|---|---|---|---|---|---|---|---|");
+    for (const chain of chains)
+      for (const wait of [0, 100]) {
+        const r = measure(chain, days, wait, size);
+        console.log(
+          `| ${chain[0]} | ${r.fleet} | ${wait ? wait + " шагов" : "нет"} | ${r.loads} | ${r.legProfit.map(rub).join(" / ")} | ${rub(r.perDay)} | ${rub(r.capital)} | ${span(r.payback)} | ${r.toTowns.toFixed(1)} |`,
+        );
+      }
+  }
 }
