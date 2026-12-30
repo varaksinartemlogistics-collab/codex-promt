@@ -80,7 +80,9 @@ export function shunt(game, line) {
     // Without this it could be sent back every time a platform comes free,
     // which is right after a departure, and never leave again.
     line.depot = "due";
-    line.arrivedAt = game.tick;
+    // It keeps its place in the queue: it stepped aside for the others, and
+    // going to the back each time could keep it off the platform for good.
+    line.arrivedAt ??= game.tick;
     return false;
   }
   if (
@@ -99,7 +101,8 @@ export function shunt(game, line) {
       (assignedPlatform(other, index) ?? line.platform) === line.platform,
   );
   if (!queue || !free(game, index) || !held(game, line)) return false;
-  leavePlatform(line);
+  // The arrival time stays: it is the train's place in the platform queue.
+  delete line.platform;
   delete line.queuedAt;
   line.depot = "stabled";
   return true;
@@ -126,7 +129,7 @@ export function validDepots(game) {
         line.wait > 0 &&
         !line.selling &&
         line.platform === undefined &&
-        line.arrivedAt === undefined &&
+        (line.arrivedAt === undefined || depot === "stabled") &&
         line.queuedAt === undefined &&
         game.sites[index].depot === true &&
         depotUsed(game, index) <= depotSpaces

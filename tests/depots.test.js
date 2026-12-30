@@ -120,6 +120,48 @@ test("trains held by the timetable leave the platform to another line", () => {
   assert.deepEqual(copy, withDepot.g);
 });
 
+test("a train back from stabling keeps its place in the platform queue", () => {
+  // One platform, two busy routes: whoever is held by the timetable steps
+  // aside into the depot. Going to the back of the queue on the way out could
+  // keep it off the platform for good on a crowded station.
+  const { g, a, b } = hub();
+  const fleet = [a, addVehicle(g, a.id), addVehicle(g, a.id)];
+  const others = [b, addVehicle(g, b.id), addVehicle(g, b.id)];
+  setSchedule(g, a.id, 100);
+  buildDepot(g, 0);
+  const place = new Map();
+  let returns = 0,
+    saved = false;
+  run(g, 12000, () => {
+    for (const line of fleet) {
+      if (line.depot === "stabled" && !place.has(line)) {
+        assert.ok(line.arrivedAt !== undefined);
+        place.set(line, line.arrivedAt);
+        if (!saved) {
+          const copy = decode(encode(g));
+          assert.equal(
+            copy.lines.find((item) => item.id === line.id).arrivedAt,
+            line.arrivedAt,
+          );
+          saved = true;
+        }
+      }
+      if (line.depot === "due" && place.has(line)) {
+        assert.equal(line.arrivedAt, place.get(line));
+        place.delete(line);
+        returns++;
+      }
+    }
+  });
+  validate(g);
+  assert.ok(returns > 0);
+  const before = [...fleet, ...others].map((line) => line.trips);
+  run(g, 3000);
+  [...fleet, ...others].forEach((line, i) =>
+    assert.ok(line.trips > before[i], "train " + line.id + " stalled"),
+  );
+});
+
 test("a parked train leaves the timetable", () => {
   const { g, a } = hub();
   const spare = addVehicle(g, a.id);
