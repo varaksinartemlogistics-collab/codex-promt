@@ -324,6 +324,47 @@ try {
     .waitFor({ timeout: 90000 });
   await click("#pause");
   await page.screenshot({ path: "artifacts/batches.png" });
+  // Passing siding: a node on a new railway, then two opposing trains.
+  await click("#close");
+  await click("#files");
+  await page.locator("#seed").fill("1950");
+  await click("#start");
+  await page.getByText("Карта №1950 открыта", { exact: true }).waitFor();
+  await click("#rail");
+  await click('[data-site="0"]');
+  await click("#place-node");
+  await page.mouse.click(815, 433);
+  await page.locator('[data-site="9"]').waitFor();
+  await click("#confirm");
+  await click('[data-site="6"]');
+  await click("#confirm");
+  await click("#cancel");
+  await click('[data-site="9"]');
+  await click("#siding");
+  assert.match(await page.locator("#panel").textContent(), /Разъезд · Узел 1/);
+  assert.equal(await page.locator("#extend-node").count(), 0);
+  await click("#close");
+  for (const [from, to] of [
+    [0, 6],
+    [6, 0],
+  ]) {
+    await click("#new");
+    await click("#byRail");
+    await click(`[data-site="${from}"]`);
+    await click(`[data-site="${to}"]`);
+    await click("#confirm");
+  }
+  await click("#fleet");
+  await click('[data-speed="1"]');
+  await page
+    .locator("#panel")
+    .getByText(/Ждёт на разъезде · Узел 1/)
+    .first()
+    .waitFor({ state: "attached", timeout: 90000 });
+  await click("#pause");
+  await click("#close");
+  for (let i = 0; i < 4; i++) await click("#plus");
+  await page.screenshot({ path: "artifacts/siding.png" });
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));

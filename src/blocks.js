@@ -1,0 +1,235 @@
+// Rail block reservation. Without passing sidings a route is one block, taken
+// whole until arrival. A siding splits it: the train takes one section at a
+// time and may stand at the siding, one train per direction.
+//
+// Nothing is stored beyond the train's own position: what a train holds is
+// derived from its distance, direction, wait and queuedAt.
+import { segment, length } from "./alignment.js";
+import { distanceAt, trainLength } from "./crossings.js";
+import { isJunction, isSiding } from "./junctions.js";
+
+const epsilon = 1e-6;
+
+// Distance from A to every node. Links under an assigned route are immutable.
+const measured = new WeakMap();
+function offsets(game, line) {
+  let at = measured.get(line.path);
+  if (at) return at;
+  at = [0];
+  for (let i = 1; i < line.path.length; i++)
+    at.push(
+      at[i - 1] + length(segment(game, line.path[i - 1], line.path[i], "rail")),
+    );
+  measured.set(line.path, at);
+  return at;
+}
+
+const travelled = (line, distance) =>
+  line.returning ? line.length - distance : distance;
+
+// The route in the direction of travel, cut at sidings. `start` is measured in
+// that direction in the units of line.distance, `slot` is the siding track the
+// train will stand on at the end of the section.
+export function sections(game, line) {
+  const last = line.path.length - 1;
+  const way = line.returning ? [...line.path].reverse() : line.path;
+  const cuts = [0];
+  for (let i = 1; i < last; i++) if (isSiding(game.sites[way[i]])) cuts.push(i);
+  cuts.push(last);
+  return cuts.slice(1).map((end, k) => {
+    const first = cuts[k];
+    let start = 0;
+    if (first) {
+      const index = line.returning ? last - first : first;
+      start = travelled(line, distanceAt(line, offsets(game, line)[index]));
+    }
+    return {
+      path: way.slice(first, end + 1),
+      start,
+      slot: end < last ? way[end] + ">" + way[end + 1] : null,
+    };
+  });
+}
+
+// Index of the section beginning at, or containing, the current position.
+function current(line, route) {
+  const position = travelled(line, line.distance);
+  let k = 0;
+  while (k + 1 < route.length && route[k + 1].start <= position + epsilon) k++;
+  return k;
+}
+
+// The siding a standing train waits at, or undefined.
+export function sidingWait(game, line) {
+  if (line.mode !== "rail" || line.wait || line.queuedAt == null) return;
+  const route = sections(game, line);
+  const k = current(line, route);
+  const position = travelled(line, line.distance);
+  if (k && Math.abs(position - route[k].start) <= epsilon)
+    return route[k].path[0];
+}
+
+// What a train occupies now and what it still has to pass.
+function holding(game, line) {
+  if (line.mode !== "rail" || line.wait) return;
+  const route = sections(game, line);
+  const k = current(line, route);
+  if (line.queuedAt != null) {
+    // At a terminal it holds nothing, at a siding only the siding track.
+    if (!k) return;
+    return {
+      held: true,
+      tracks: [],
+      slots: [route[k - 1].slot],
+      rest: route.slice(k),
+    };
+  }
+  const slots = route[k].slot ? [route[k].slot] : [];
+  // The siding track just left stays taken until the tail is off it, so that a
+  // follower cannot run into the back of the train.
+  if (k && travelled(line, line.distance) - route[k].start < trainLength(line))
+    slots.push(route[k - 1].slot);
+  return {
+    held: false,
+    tracks: [route[k].path],
+    slots,
+    rest: route.slice(k + 1),
+  };
+}
+
+function wanted(game, line) {
+  const route = sections(game, line);
+  // A queued train stands at the start of the section it asks for.
+  const k = current(line, route);
+  return { section: route[k], rest: route.slice(k + 1) };
+}
+
+export function sharedTrack(first, second) {
+  for (let i = 1; i < first.path.length; i++) {
+    const j = second.path.indexOf(first.path[i - 1]);
+    if (
+      j >= 0 &&
+      (second.path[j + 1] === first.path[i] ||
+        second.path[j - 1] === first.path[i])
+    )
+      return true;
+  }
+  return false;
+}
+
+// Sections exclude each other over a link or a plain junction. A siding has
+// its own two tracks and is counted by slot instead.
+function overlap(game, a, b) {
+  return (
+    sharedTrack({ path: a }, { path: b }) ||
+    a.some(
+      (i) =>
+        isJunction(game.sites[i]) && !isSiding(game.sites[i]) && b.includes(i),
+    )
+  );
+}
+
+function obstructs(game, holder, section) {
+  return (
+    holder.tracks.some((path) => overlap(game, path, section.path)) ||
+    (!!section.slot && holder.slots.includes(section.slot))
+  );
+}
+
+// Banker's check: every train on the line must still be able to finish, one
+// after another. Terminals hold any number of trains, so a finished train
+// frees everything it had. This is what rules out deadlocks.
+function safe(game, trains) {
+  const left = [...trains];
+  while (left.length) {
+    const i = left.findIndex((train) =>
+      train.rest.every((section) =>
+        left.every(
+          (other) => other === train || !obstructs(game, other, section),
+        ),
+      ),
+    );
+    if (i < 0) return false;
+    left.splice(i, 1);
+  }
+  return true;
+}
+
+function others(game, line) {
+  const list = [];
+  for (const other of game.lines) {
+    if (other === line) continue;
+    const state = holding(game, other);
+    if (state) list.push(state);
+  }
+  return list;
+}
+
+function grant(game, holders, { section, rest }) {
+  const next = {
+    tracks: [section.path],
+    slots: section.slot ? [section.slot] : [],
+    rest,
+  };
+  return safe(game, [...holders, next]);
+}
+
+// A train queued at a terminal holds nothing.
+const atTerminal = (game, line) =>
+  !!line.wait || sidingWait(game, line) === undefined;
+
+// Does an older queued train keep its turn? Only while nothing but trains
+// already moving stand in its way: those always get out of it by themselves.
+function claims(game, line, want) {
+  const holders = others(game, line);
+  const blockers = holders.filter((h) => obstructs(game, h, want.section));
+  if (blockers.length) return blockers.every((h) => !h.held);
+  return grant(game, holders, want);
+}
+
+// Takes the next section and returns true, or leaves the train queued. A
+// queued service takes no track and no cargo. Oldest request wins, then id,
+// with two rules that keep the order free of circles:
+// - a train on the line never gives way to one still at a terminal, so the
+//   banker's check alone guarantees that somebody on the line can move;
+// - between two terminals the order is strict, since neither holds anything
+//   another train could be waiting for, and nobody starves at the platform.
+export function requestTrack(game, line) {
+  line.queuedAt ??= game.tick;
+  const want = wanted(game, line);
+  const holders = others(game, line);
+  if (holders.some((h) => obstructs(game, h, want.section))) return false;
+  if (!grant(game, holders, want)) return false;
+  const starting = atTerminal(game, line);
+  for (const other of game.lines) {
+    if (other === line || other.mode !== "rail" || other.queuedAt == null)
+      continue;
+    if (
+      other.queuedAt > line.queuedAt ||
+      (other.queuedAt === line.queuedAt && other.id > line.id)
+    )
+      continue;
+    const waiting = atTerminal(game, other);
+    if (waiting && !starting) continue;
+    const claim = wanted(game, other);
+    const rival =
+      overlap(game, claim.section.path, want.section.path) ||
+      (!!want.section.slot && claim.section.slot === want.section.slot);
+    if (rival && (waiting || claims(game, other, claim))) return false;
+  }
+  delete line.queuedAt;
+  return true;
+}
+
+// Called before a train advances. False leaves it standing at a siding.
+export function passSidings(game, line, next) {
+  if (line.queuedAt != null) return requestTrack(game, line);
+  const from = travelled(line, line.distance),
+    to = travelled(line, next);
+  const boundary = sections(game, line).find(
+    ({ start }) => start > from + epsilon && start <= to + epsilon,
+  );
+  if (!boundary) return true;
+  line.distance = travelled(line, boundary.start);
+  return requestTrack(game, line);
+}

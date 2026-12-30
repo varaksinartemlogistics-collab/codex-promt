@@ -1,13 +1,22 @@
 import { alignment } from "./alignment.js";
+import { sidingWait } from "./blocks.js";
 
 // Push-pull train dimensions and visual progress, shared with the renderer.
 // The simulator runs endpoint to endpoint but models must fit on the track.
 export const pitch = 1.86;
 export const carCount = 4;
 const halfTrain = (pitch * carCount) / 2;
+const inset = (line) => (line.mode === "rail" ? halfTrain + 3 : 0.82);
 export function center(line, distance = line.distance) {
-  const inset = line.mode === "rail" ? halfTrain + 3 : 0.82;
-  return inset + distance * (1 - (2 * inset) / line.length);
+  return inset(line) + distance * (1 - (2 * inset(line)) / line.length);
+}
+// How far a train has to run, in simulation distance, to move its own length.
+export function trainLength(line) {
+  return (pitch * carCount) / (1 - (2 * inset(line)) / line.length);
+}
+// The simulation distance at which the centre is drawn `at` units from A.
+export function distanceAt(line, at) {
+  return (at - inset(line)) / (1 - (2 * inset(line)) / line.length);
 }
 
 function measure(game, link) {
@@ -125,7 +134,10 @@ function stops(network, line) {
 
 function occupied(game, network, crossing) {
   for (const line of game.lines) {
-    if (line.mode !== "rail" || line.wait || line.queuedAt != null) continue;
+    // A train held at a siding is still on the track, one queued at a terminal
+    // is not.
+    if (line.mode !== "rail" || line.wait) continue;
+    if (line.queuedAt != null && sidingWait(game, line) === undefined) continue;
     for (const stop of stops(network, line)) {
       const point = stop.crossing;
       if (

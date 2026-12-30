@@ -15,7 +15,17 @@ import {
   terminalDelay,
   terminalUpgradeCost,
 } from "./terminals.js";
-import { isJunction, maxJunctions, validJunction } from "./junctions.js";
+import {
+  isJunction,
+  isSiding,
+  maxJunctions,
+  sidingConflict,
+  sidingCost,
+  sidingProblem,
+  validJunction,
+  validSiding,
+} from "./junctions.js";
+import { passSidings, requestTrack, sidingWait } from "./blocks.js";
 import {
   batchOnLine,
   createBatch,
@@ -190,6 +200,14 @@ export function upgradeWarehouse(game, index) {
   book(game, "Расширение склада", -cost);
 }
 
+export function upgradeSiding(game, index) {
+  const problem = sidingProblem(game, index);
+  requireState(!problem, problem);
+  requireState(game.balance >= sidingCost, "Недостаточно средств");
+  game.sites[index].siding = true;
+  book(game, "Строительство разъезда", -sidingCost);
+}
+
 function span(game, a, b) {
   const start = game.sites[a],
     end = game.sites[b];
@@ -220,6 +238,8 @@ function endpoints(game, a, b, mode) {
 export function plan(game, a, b, mode, bend) {
   endpoints(game, a, b, mode);
   requireState(!connected(game, a, b, mode), "Этот участок уже построен");
+  const conflict = sidingConflict(game, a, b);
+  requireState(!conflict, conflict);
   return construction(game, a, b, mode, bend);
 }
 export function quote(game, a, b, mode, bend) {
@@ -490,40 +510,8 @@ export function warehouseStatus(game, index) {
   };
 }
 
-// Single track. Reserve the entire route atomically until arrival. A queued
-// service holds no track and no cargo. Oldest request wins, then lowest id.
-export function sharedTrack(first, second) {
-  for (let i = 1; i < first.path.length; i++) {
-    const j = second.path.indexOf(first.path[i - 1]);
-    if (
-      j >= 0 &&
-      (second.path[j + 1] === first.path[i] ||
-        second.path[j - 1] === first.path[i])
-    )
-      return true;
-  }
-  return false;
-}
-function requestTrack(game, line) {
-  line.queuedAt ??= game.tick;
-  for (const other of game.lines) {
-    if (other === line || other.mode !== "rail") continue;
-    const sharedJunction = line.path.some(
-      (i) => isJunction(game.sites[i]) && other.path.includes(i),
-    );
-    if (!sharedJunction && !sharedTrack(line, other)) continue;
-    if (
-      !other.wait ||
-      other.queuedAt < line.queuedAt ||
-      (other.queuedAt === line.queuedAt && other.id < line.id)
-    ) {
-      line.wait = 1;
-      return false;
-    }
-  }
-  delete line.queuedAt;
-  return true;
-}
+export { sharedTrack } from "./blocks.js";
+
 export function legCost(line) {
   return Math.ceil(line.length * (line.mode === "road" ? 85 : 185));
 }
@@ -577,7 +565,10 @@ function depart(game, line) {
     line.wait = 1;
     return;
   }
-  if (line.mode === "rail" && !requestTrack(game, line)) return;
+  if (line.mode === "rail" && !requestTrack(game, line)) {
+    line.wait = 1;
+    return;
+  }
   delete line.loadingSince;
   if (order !== undefined && !line.via) line.order = order;
   line.load = load;
@@ -668,6 +659,7 @@ export function step(game) {
     }
     const next = nextDistance(line);
     if (roadDelay(game, line, next)) continue;
+    if (line.mode === "rail" && !passSidings(game, line, next)) continue;
     line.distance = next;
     if (line.distance === (line.returning ? 0 : line.length))
       arrive(game, line);
@@ -784,7 +776,9 @@ export function validate(game) {
       );
     if (l.queuedAt !== undefined)
       requireState(
-        l.mode === "rail" && l.wait === 1 && count(l.queuedAt, game.tick),
+        l.mode === "rail" &&
+          count(l.queuedAt, game.tick) &&
+          (l.wait === 1 || sidingWait(game, l) !== undefined),
       );
     if (l.wait)
       requireState(!l.load && l.distance === (l.returning ? l.length : 0));
@@ -793,6 +787,9 @@ export function validate(game) {
     if (l.selling) requireState(l.load > 0);
   }
   requireState(validCargo(game, accepts), "Повреждены партии грузов");
+  game.sites.forEach((s, i) => {
+    if (isSiding(s)) requireState(validSiding(game, i));
+  });
   game.sites.forEach((s, i) => {
     requireState(validSupplies(game, i));
     if (recipes[s.type])

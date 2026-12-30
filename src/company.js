@@ -10,6 +10,7 @@ import {
   yardUsed,
 } from "./cargo.js";
 import { journal } from "./cargo-panel.js";
+import { sidingWait } from "./blocks.js";
 import { Plane, Raycaster, Vector2, Vector3 } from "three";
 import { addJunction, isJunction } from "./junctions.js";
 import { affectedTrees } from "./network.js";
@@ -390,6 +391,14 @@ export function company({
       <select aria-label="Ожидание загрузки линии №${line.id}" data-loading="${line.id}" ${line.selling ? "disabled" : ""}>${options}</select>
     </label><button data-duplicate="${line.id}">Добавить транспорт · ${money(price(line.mode, line.passenger))}</button>`;
   }
+  // Where a queued train stands: at its terminal or out at a passing siding.
+  function waiting(game, l) {
+    if (l.queuedAt == null) return "";
+    const siding = sidingWait(game, l);
+    return siding === undefined
+      ? "Путь занят"
+      : "Ждёт на разъезде · " + name(siding);
+  }
   function legNote(l) {
     if (!l.via) return "";
     return isFeeder(l)
@@ -446,7 +455,7 @@ export function company({
               ? " · Прогноз: " + offer(g, l, markets)
               : "");
         $("#line" + l.id).textContent =
-          `${l.queuedAt != null ? "Путь занят" : transferStatus(l) || (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}${contract}`;
+          `${waiting(g, l) || transferStatus(l) || (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}${contract}`;
       }
     });
     for (const line of g.lines) {
