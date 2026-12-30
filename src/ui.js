@@ -106,7 +106,8 @@ export function layout(sites) {
  <div class="glass time">${icon("CalendarDays", 18)}<b id="date"></b><i></i><button id="pause" title="Пауза">${icon("Pause", 16)}</button>${[1, 2, 4, 8].map((n) => `<button data-speed="${n}">${n}×</button>`).join("")}</div>
  </header>
  <aside class="glass" id="panel" hidden></aside>
- <div class="controls glass"><button id="home" title="Обзор карты">${icon("Scan")}</button><button id="plus" title="Приблизить">${icon("Plus")}</button><button id="minus" title="Отдалить">${icon("Minus")}</button><button id="layers" title="Подписи объектов">${icon("Layers")}</button></div>
+ <div class="controls glass"><button id="home" title="Обзор карты">${icon("Scan")}</button><button id="plus" title="Приблизить">${icon("Plus")}</button><button id="minus" title="Отдалить">${icon("Minus")}</button><button id="layers" title="Подписи объектов">${icon("Layers")}</button><button id="perf-toggle" title="Монитор производительности (F3)" aria-pressed="false">${icon("Gauge")}</button></div>
+ <div class="glass" id="perf" hidden></div>
  <nav class="glass"></nav><div id="toast" hidden></div>`;
   siteLabels(sites);
 }

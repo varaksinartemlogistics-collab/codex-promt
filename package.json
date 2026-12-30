@@ -9,7 +9,8 @@
     "check": "npm run build && npm test && node tests/browser.js",
     "stress:rail": "node scripts/rail-stress.js",
     "check:offline": "node tests/offline.js chromium firefox",
-    "study:payback": "node scripts/payback.js"
+    "study:payback": "node scripts/payback.js",
+    "study:perf": "node scripts/perf.js"
   },
   "repository": {
     "type": "git",
