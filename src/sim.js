@@ -60,6 +60,7 @@ import {
   sameRoute,
   speed,
   validSchedule,
+  titleLimit,
 } from "./schedule.js";
 import { construction } from "./planning.js";
 import {
@@ -511,6 +512,18 @@ export function setSchedule(game, id, interval) {
   }
 }
 
+// A player's own name for the route; an empty one removes it.
+export function setTitle(game, id, text) {
+  const line = game.lines.find((item) => item.id === id);
+  requireState(line, "Линия недоступна");
+  const title = String(text).slice(0, titleLimit).trim();
+  for (const item of game.lines) {
+    if (!sameRoute(item, line)) continue;
+    if (title) item.title = title;
+    else delete item.title;
+  }
+}
+
 function purchase(game, spec) {
   const cost = price(spec.mode, spec.passenger);
   requireState(game.balance >= cost, "Недостаточно средств на покупку");
@@ -525,8 +538,10 @@ function purchase(game, spec) {
     trips: 0,
     selling: false,
   };
-  const interval = game.lines.find((item) => sameRoute(item, line))?.interval;
+  const { interval, title } =
+    game.lines.find((item) => sameRoute(item, line)) ?? {};
   if (interval) line.interval = interval;
+  if (title) line.title = title;
   if (line.mode === "rail") line.arrivedAt = game.tick;
   game.lines.push(line);
   book(game, "Покупка транспорта №" + line.id, -cost);

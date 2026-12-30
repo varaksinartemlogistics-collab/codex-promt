@@ -420,6 +420,15 @@ try {
   await click("#schedules");
   assert.equal(await page.locator("#timetable article").count(), 1);
   await page.locator("[data-interval]").selectOption("200");
+  await page.locator("[data-title]").fill("<b>Камень</b>");
+  await page.locator("[data-title]").press("Tab");
+  await click("#close");
+  await click("#fleet");
+  await click("#schedules");
+  assert.equal(
+    await page.locator("[data-title]").inputValue(),
+    "<b>Камень</b>",
+  );
   await page
     .locator("#timetable")
     .getByText(/Машин: 2 · оборот по расчёту/)

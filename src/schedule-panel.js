@@ -1,5 +1,5 @@
-import { setSchedule } from "./sim.js";
-import { intervals, timetable } from "./schedule.js";
+import { setSchedule, setTitle } from "./sim.js";
+import { intervals, timetable, titleLimit } from "./schedule.js";
 import { $ } from "./ui.js";
 
 const names = {
@@ -35,14 +35,19 @@ function summary(row) {
   );
 }
 
-// Every value shown comes from validated numbers and fixed names.
+// Markup holds only validated numbers and fixed names. A player's line title
+// is set through the DOM, never as markup.
 export function schedulePanel(root, game, toast) {
   let shown;
   const name = (i) => game.sites[i].name;
   return () => {
     const rows = timetable(game);
     const key = rows
-      .map(({ fleet, line }) => [line.interval, ...fleet.map((l) => l.id)])
+      .map(({ fleet, line }) => [
+        line.interval,
+        line.title,
+        ...fleet.map((l) => l.id),
+      ])
       .join(";");
     if (key !== shown) {
       shown = key;
@@ -56,10 +61,22 @@ export function schedulePanel(root, game, toast) {
               )
               .join("");
             return `<article class="batch"><b>${name(line.a)} → ${name(line.b)} · ${line.cargo} · ${line.mode === "road" ? "Авто" : "Поезд"}</b>
+              <label>Название <input data-title="${line.id}" maxlength="${titleLimit}" placeholder="Без названия" aria-label="Название линии ${name(line.a)} → ${name(line.b)}"></label>
               <label>Отправление <select aria-label="Интервал линии ${name(line.a)} → ${name(line.b)}" data-interval="${line.id}">${options}</select></label>
               <p id="route${line.id}"></p></article>`;
           })
           .join("") || "<p>Линий пока нет.</p>";
+      for (const input of root.querySelectorAll("[data-title]")) {
+        const id = Number(input.dataset.title);
+        input.value = rows.find(({ line }) => line.id === id).line.title ?? "";
+        input.onchange = () => {
+          try {
+            setTitle(game, id, input.value);
+          } catch (error) {
+            toast(error.message);
+          }
+        };
+      }
       for (const select of root.querySelectorAll("[data-interval]"))
         select.onchange = () => {
           const { value } = select;

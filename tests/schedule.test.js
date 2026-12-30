@@ -6,6 +6,7 @@ import {
   buy,
   newGame,
   setSchedule,
+  setTitle,
   step,
   validate,
 } from "../src/sim.js";
@@ -148,4 +149,20 @@ test("trains held by the timetable keep no track from other services", () => {
     trips().join(),
   );
   validate(g);
+});
+
+test("a line title is shared by the route, saved and validated", () => {
+  const g = trucks(2);
+  const [first] = g.lines;
+  setTitle(g, first.id, "  Камень  ");
+  addVehicle(g, first.id);
+  assert.deepEqual(
+    g.lines.map((l) => l.title),
+    ["Камень", "Камень", "Камень"],
+  );
+  assert.equal(decode(encode(g)).lines[0].title, "Камень");
+  g.lines[0].title = "x".repeat(41);
+  assert.throws(() => validate(g));
+  setTitle(g, first.id, " ");
+  assert.ok(g.lines.every((l) => l.title === undefined));
 });
