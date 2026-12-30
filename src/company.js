@@ -1,4 +1,4 @@
-import { awaitsPlatform, platformStatus } from "./platforms";
+import { awaitsPlatform, busyAssignment, platformStatus } from "./platforms";
 import { depotEnds, recall, release } from "./depots";
 import { originIndex } from "./terminals";
 import { offer } from "./market-panel.js";
@@ -446,6 +446,8 @@ export function company({
   function waiting(game, l) {
     if (awaitsPlatform(l)) {
       const at = originIndex(l);
+      const own = busyAssignment(game, l);
+      if (own) return `Ждёт платформу ${own} · ${name(at)}`;
       const { busy, total } = platformStatus(game, at);
       if (busy >= total) return "Ждёт платформу · " + name(at);
     }

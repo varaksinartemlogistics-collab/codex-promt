@@ -4,7 +4,11 @@
 // "parked"  - stays until the player sends it out,
 // "stabled" - the timetable holds it and another train needs its platform,
 // "due"     - back from there; keeps its next platform until it departs.
-import { awaitsPlatform, leavePlatform } from "./platforms.js";
+import {
+  assignedPlatform,
+  awaitsPlatform,
+  leavePlatform,
+} from "./platforms.js";
 import { dwell, held, targetInterval } from "./schedule.js";
 import { inDepot, originIndex } from "./terminals.js";
 
@@ -87,8 +91,12 @@ export function shunt(game, line) {
   )
     return false;
   const index = originIndex(line);
+  // Stepping aside only helps a train that may use this platform.
   const queue = game.lines.some(
-    (other) => awaitsPlatform(other) && originIndex(other) === index,
+    (other) =>
+      awaitsPlatform(other) &&
+      originIndex(other) === index &&
+      (assignedPlatform(other, index) ?? line.platform) === line.platform,
   );
   if (!queue || !free(game, index) || !held(game, line)) return false;
   leavePlatform(line);

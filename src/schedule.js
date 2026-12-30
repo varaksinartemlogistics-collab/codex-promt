@@ -130,7 +130,10 @@ export function timetable(game) {
       target ? 1 / target : Infinity,
       1 / terminalInterval(game.sites[line.a], line.mode),
       // A platform holds one train for the whole stop.
-      line.mode === "rail" ? platforms(game.sites[line.a]) / dwell : Infinity,
+      // An assigned platform leaves the route only that one.
+      line.mode === "rail"
+        ? (line.berths ? 1 : platforms(game.sites[line.a])) / dwell
+        : Infinity,
     );
     return {
       fleet,

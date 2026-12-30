@@ -16,6 +16,7 @@ import {
   terminalUpgradeCost,
 } from "./terminals.js";
 import {
+  assignPlatform,
   leavePlatform,
   maxPlatforms,
   platformCost,
@@ -593,6 +594,22 @@ export function setTitle(game, id, text) {
   }
 }
 
+// Like the interval, a platform assignment belongs to the route. 0 lets its
+// trains use any platform again. A train already standing stays where it is.
+export function setPlatform(game, id, index, number) {
+  const line = game.lines.find((item) => item.id === id);
+  requireState(line?.mode === "rail", "Линия недоступна");
+  requireState(index === line.a || index === line.b, "Линия сюда не ходит");
+  requireState(
+    Number.isInteger(number) &&
+      number >= 0 &&
+      number <= platforms(game.sites[index]),
+    "Такой платформы нет",
+  );
+  for (const item of game.lines)
+    if (sameRoute(item, line)) assignPlatform(item, index, number);
+}
+
 function purchase(game, spec) {
   const cost = price(spec.mode, spec.passenger);
   requireState(game.balance >= cost, "Недостаточно средств на покупку");
@@ -607,8 +624,9 @@ function purchase(game, spec) {
     trips: 0,
     selling: false,
   };
-  const { interval, title } =
+  const { interval, title, berths } =
     game.lines.find((item) => sameRoute(item, line)) ?? {};
+  if (berths) line.berths = { ...berths };
   if (interval) line.interval = interval;
   if (title) line.title = title;
   if (line.mode === "rail") line.arrivedAt = game.tick;

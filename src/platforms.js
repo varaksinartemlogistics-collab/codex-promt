@@ -1,6 +1,7 @@
 // Rail station platforms. A train needs one to stand at a terminal; without a
 // free one it waits outside, holding no track and no cargo, first come first
-// served. Every platform also adds a departure slot to the station.
+// served. Every platform also adds a departure slot to the station. A route may be
+// assigned a platform at a terminal: `line.berths` maps the station to a number.
 import {
   BoxGeometry,
   Color,
@@ -32,6 +33,24 @@ const standing = (game, index) =>
       originIndex(line) === index,
   );
 
+export const assignedPlatform = (line, index) => line.berths?.[index];
+
+export function assignPlatform(line, index, number) {
+  const berths = { ...line.berths };
+  if (number) berths[index] = number;
+  else delete berths[index];
+  if (Object.keys(berths).length) line.berths = berths;
+  else delete line.berths;
+}
+
+// The assigned platform a waiting train cannot have yet because it is occupied.
+export function busyAssignment(game, line) {
+  const index = originIndex(line);
+  const own = assignedPlatform(line, index);
+  const busy = standing(game, index).some((other) => other.platform === own);
+  return busy ? own : undefined;
+}
+
 const older = (a, b) => (a.arrivedAt ?? 0) - (b.arrivedAt ?? 0) || a.id - b.id;
 
 export function platformStatus(game, index) {
@@ -44,21 +63,35 @@ export function platformStatus(game, index) {
   };
 }
 
-// True once the train stands at a platform of its terminal.
+// True once the train stands at a platform of its terminal. Trains that came
+// earlier keep their claim: an assigned one on its platform, any other on one of
+// those left. A train waiting for a busy platform does not hold up the rest.
 export function takePlatform(game, line) {
   if (line.mode !== "rail" || line.platform !== undefined) return true;
   const index = originIndex(line);
-  const taken = new Set();
-  let ahead = 0;
+  const free = new Set();
+  for (let n = 1; n <= platforms(game.sites[index]); n++) free.add(n);
+  const ahead = [];
   for (const other of standing(game, index)) {
     if (other === line) continue;
-    if (other.platform !== undefined) taken.add(other.platform);
-    else if (older(other, line) < 0) ahead++;
+    if (other.platform !== undefined) free.delete(other.platform);
+    else if (older(other, line) < 0) ahead.push(other);
   }
-  const total = platforms(game.sites[index]);
-  if (total - taken.size <= ahead) return false;
-  let number = 1;
-  while (taken.has(number)) number++;
+  let anywhere = 0;
+  for (const other of ahead) {
+    const number = assignedPlatform(other, index);
+    if (number === undefined) anywhere++;
+    else free.delete(number);
+  }
+  if (free.size <= anywhere) return false;
+  let number = assignedPlatform(line, index);
+  if (number === undefined) {
+    // Leave assigned platforms to their routes while another one is free.
+    const spare = [...free].find(
+      (n) => !game.lines.some((other) => assignedPlatform(other, index) === n),
+    );
+    number = spare ?? [...free][0];
+  } else if (!free.has(number)) return false;
   line.platform = number;
   return true;
 }
@@ -70,8 +103,23 @@ export function leavePlatform(line) {
 
 export function validPlatforms(game) {
   const taken = new Set();
+  const assigned = ({ mode, a, b, berths }) =>
+    berths === undefined ||
+    (mode === "rail" &&
+      !!berths &&
+      typeof berths === "object" &&
+      !Array.isArray(berths) &&
+      Object.keys(berths).length > 0 &&
+      Object.entries(berths).every(
+        ([key, number]) =>
+          (key === String(a) || key === String(b)) &&
+          Number.isInteger(number) &&
+          number >= 1 &&
+          number <= platforms(game.sites[key]),
+      ));
   return game.lines.every((line) => {
     const { platform, arrivedAt } = line;
+    if (!assigned(line)) return false;
     if (platform === undefined && arrivedAt === undefined) return true;
     if (line.mode !== "rail" || !line.wait) return false;
     if (

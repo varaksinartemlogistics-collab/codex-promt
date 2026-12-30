@@ -514,6 +514,24 @@ try {
   await page.waitForTimeout(2500);
   await click("#pause");
   await page.screenshot({ path: "artifacts/long-train.png" });
+  // Assign the route a platform of its own.
+  await click('[data-site="0"]');
+  await click("#add-platform");
+  await click("#close");
+  await click("#fleet");
+  await click("#schedules");
+  await page.locator("[data-berth]").selectOption("2");
+  assert.equal(await page.locator("[data-berth]").inputValue(), "2");
+  await page.screenshot({ path: "artifacts/berth.png" });
+  await click("#close");
+  await click("#fleet");
+  await click('[data-speed="8"]');
+  await page
+    .locator("#panel")
+    .getByText(/платформа 2 ·/)
+    .waitFor({ state: "attached", timeout: 90000 });
+  await click("#pause");
+  await click("#close");
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));
