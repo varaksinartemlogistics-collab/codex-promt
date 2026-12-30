@@ -1,3 +1,5 @@
+import { Plane, Raycaster, Vector2, Vector3 } from "three";
+import { addJunction, isJunction } from "./junctions.js";
 import { affectedTrees } from "./network.js";
 import { alignment, itinerary } from "./alignment.js";
 import {
@@ -31,6 +33,7 @@ export function company({
   live,
   tracks,
   redrawNetwork,
+  refreshPins,
   files,
   inspect,
 }) {
@@ -41,8 +44,9 @@ export function company({
     start,
     end,
     following,
-    timer;
-  const names = g.sites.map((s) => s.name);
+    timer,
+    placing = false;
+  const name = (i) => g.sites[i]?.name;
   const nav = $("nav");
   nav.innerHTML = tools
     .map(
@@ -66,6 +70,7 @@ export function company({
   }
   function reset() {
     editing.reset();
+    placing = false;
     conflict = false;
     active = "";
     start = end = undefined;
@@ -112,10 +117,22 @@ export function company({
     }
     hint.innerHTML =
       selectors +
-      `<span>${a == null ? "Выберите точку отправления" : names[a] + " → " + (names[b] || "выберите назначение")}</span>` +
+      `<span>${a == null ? "Выберите точку отправления" : name(a) + " → " + (name(b) || "выберите назначение")}</span>` +
       action +
+      (!purchasing && b == null
+        ? '<button id="place-node">Добавить узел</button>'
+        : "") +
       `<button id="cancel">${icon("X", 17)}</button>`;
     $("#cancel").onclick = close;
+    if ($("#place-node")) {
+      $("#place-node").onclick = () => {
+        placing = !placing;
+        $("#place-node").classList.toggle("active", placing);
+        $("#place-node").textContent = placing
+          ? "Нажмите на карту"
+          : "Добавить узел";
+      };
+    }
     if ($("#bend")) {
       let cost, detail, lastBalance;
       function updateFunds() {
@@ -204,7 +221,9 @@ export function company({
           } else {
             build(g, a, b, mode, bend);
             tracks();
-            planning("new", a, b, mode);
+            if (isJunction(g.sites[b])) planning(mode, b);
+            else if (isJunction(g.sites[a])) close();
+            else planning("new", a, b, mode);
           }
         } catch (err) {
           toast(err.message);
@@ -213,16 +232,55 @@ export function company({
   }
   function select(i) {
     if (!active) return inspect(i);
+    const site = g.sites[i];
+    if (isJunction(site) && (active === "new" || site.mode !== mode))
+      return toast("Выберите подходящую станцию или узел");
     if (start == null || end != null || i === start) planning(active, i);
     else planning(active, start, i);
   }
+  const map = $("#map");
+  const ray = new Raycaster();
+  const floor = new Plane(new Vector3(0, 1, 0), 0);
+  let press;
+  map.addEventListener("pointerdown", (event) => {
+    press = event.button === 0 ? event : undefined;
+  });
+  map.addEventListener("pointerup", (event) => {
+    if (
+      !press ||
+      !placing ||
+      event.button !== 0 ||
+      event.pointerId !== press.pointerId ||
+      Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) >
+        5
+    )
+      return;
+    const rect = map.getBoundingClientRect();
+    ray.setFromCamera(
+      new Vector2(
+        (2 * (event.clientX - rect.left)) / rect.width - 1,
+        1 - (2 * (event.clientY - rect.top)) / rect.height,
+      ),
+      v.camera,
+    );
+    const point = ray.ray.intersectPlane(floor, new Vector3());
+    if (!point) return;
+    try {
+      const index = addJunction(g, mode, point);
+      refreshPins();
+      if (start == null) planning(mode, index);
+      else planning(mode, start, index);
+    } catch (error) {
+      toast(error.message);
+    }
+  });
   function fleet() {
     openPanel(
       "Транспорт",
       g.lines
         .map(
           (l) =>
-            `<section><b>№${l.id} · ${l.cargo} · ${l.mode === "road" ? "Авто" : "Поезд"}</b><p>${l.path.map((n) => names[n]).join(" → ")}</p><p id="line${l.id}"></p><button data-watch="${l.id}">${icon("Eye", 16)}Следить</button><button data-sell="${l.id}">${l.selling ? "После рейса" : "Продать"}</button></section>`,
+            `<section><b>№${l.id} · ${l.cargo} · ${l.mode === "road" ? "Авто" : "Поезд"}</b><p>${l.path.map(name).join(" → ")}</p><p id="line${l.id}"></p><button data-watch="${l.id}">${icon("Eye", 16)}Следить</button><button data-sell="${l.id}">${l.selling ? "После рейса" : "Продать"}</button></section>`,
         )
         .join("") ||
         "<p>Парк пуст. Выберите «Маршруты», вид транспорта и две связанные станции.</p>",

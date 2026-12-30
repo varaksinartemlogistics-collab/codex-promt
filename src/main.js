@@ -9,12 +9,13 @@ import { createTraffic } from "./traffic";
 import { view } from "./view";
 import { clock, date } from "./clock";
 import { Vector3 } from "three";
+import { removeJunction } from "./junctions.js";
 import { newGame, step } from "./sim";
 import { createWorld } from "./world";
 import { createSites } from "./sites";
 import { signals } from "./signals";
 import { network } from "./network";
-import { layout, icon, $, money } from "./ui";
+import { layout, siteLabels, icon, $, money } from "./ui";
 const v = view($("#map"));
 const restored = await load("auto").catch(() =>
   load("auto.bak").catch(() => null),
@@ -35,7 +36,11 @@ function removeModel(group) {
   resources.forEach((r) => r.dispose());
 }
 function init() {
-  createWorld(v.scene, g.seed, g.sites);
+  createWorld(
+    v.scene,
+    g.seed,
+    g.sites.filter((s) => s.type !== "junction"),
+  );
   let towns, gates;
   const extend = network(v, g);
   tracks = () => {
@@ -66,11 +71,12 @@ function replace(next) {
   Object.keys(g).forEach((k) => delete g[k]);
   Object.assign(g, next);
   init();
+  refreshPins();
   advance = clock(() => step(g));
   last = performance.now();
 }
 layout(g.sites);
-const pins = [...document.querySelectorAll(".pin")];
+let pins = [];
 let speed = 1,
   previous = 1,
   last = performance.now(),
@@ -111,7 +117,7 @@ $("#layers").onclick = () => ($("#labels").hidden = !$("#labels").hidden);
 $("#menu").onclick = () =>
   openPanel(
     "Управление",
-    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p><small>TRANSPORT EMPIRE · 0.1.2</small>",
+    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p><small>TRANSPORT EMPIRE · 0.2.0</small>",
   );
 $("#funds").onclick = () => {
   openPanel("Финансы", '<div id="statement"></div>');
@@ -138,6 +144,24 @@ const goods = [
 ];
 function inspect(i) {
   const s = g.sites[i];
+  if (s.type === "junction") {
+    const connected = g.links.some(({ a, b }) => a === i || b === i);
+    openPanel(
+      s.name,
+      `<p>${s.mode === "road" ? "Дорожный" : "Железнодорожный"} узел</p>
+      <button id="extend-node" class="primary">Проложить участок</button>
+      ${connected ? "" : '<button id="remove-node">Убрать узел</button>'}`,
+    );
+    $("#extend-node").onclick = () => business.planning(s.mode, i);
+    if (!connected)
+      $("#remove-node").onclick = () => {
+        removeJunction(g, i);
+        refreshPins();
+        redrawNetwork();
+        close();
+      };
+    return;
+  }
   openPanel(
     s.name,
     '<div id="info"></div><button id="focus" class="primary">Показать крупнее</button>',
@@ -162,6 +186,10 @@ const files = library({
   replace,
   toast: (m) => business.toast(m),
 });
+function redrawNetwork() {
+  clearScene();
+  init();
+}
 const business = company({
   g,
   v,
@@ -169,16 +197,19 @@ const business = company({
   close,
   live,
   tracks: () => tracks(),
-  redrawNetwork() {
-    clearScene();
-    init();
-  },
+  redrawNetwork,
+  refreshPins,
   files,
   inspect,
 });
 if (restored) business.toast("Продолжение игры · нажмите ▶ для запуска");
 const drawNav = navigation(g, v, business);
-pins.forEach((pin, i) => (pin.onclick = () => business.select(i)));
+function refreshPins() {
+  siteLabels(g.sites);
+  pins = [...document.querySelectorAll(".pin")];
+  pins.forEach((pin, i) => (pin.onclick = () => business.select(i)));
+}
+refreshPins();
 setInterval(() => {
   if (speed && !document.hidden)
     save("auto", g).catch((e) => business.toast(e.message));
@@ -216,7 +247,13 @@ function frame(now) {
   dirty = false;
   pins.forEach((pin, i) => {
     const s = g.sites[i];
-    point.set(s.x, 3.8, s.z - 2.8).project(v.camera);
+    point
+      .set(
+        s.x,
+        s.type === "junction" ? 0.3 : 3.8,
+        s.z - (s.type === "junction" ? 0 : 2.8),
+      )
+      .project(v.camera);
     pin.style.transform = `translate(${((point.x + 1) * innerWidth) / 2}px,${((1 - point.y) * innerHeight) / 2}px) translate(-50%,-100%)`;
   });
   requestAnimationFrame(frame);

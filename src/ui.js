@@ -49,6 +49,7 @@ const icons = {
   Pause,
   Play,
   city: Building2,
+  junction: Waypoints,
   quarry: Pickaxe,
   brick: Factory,
   farm: Wheat,
@@ -88,9 +89,17 @@ export const icon = (name, size = 20) =>
     .outerHTML;
 export const money = (n) => n.toLocaleString("ru-RU") + " ₽";
 export const $ = (s) => document.querySelector(s);
+export function siteLabels(sites) {
+  $("#labels").innerHTML = sites
+    .map(
+      (s, i) =>
+        `<button data-site="${i}" class="pin ${s.type}" title="${s.name}">${icon(s.type, 16)}<span>${s.name}</span></button>`,
+    )
+    .join("");
+}
 export function layout(sites) {
   $("#ui").innerHTML = `
- <div id="labels">${sites.map((s, i) => `<button data-site="${i}" class="pin ${s.type}" title="${s.name}">${icon(s.type, 16)}<span>${s.name}</span></button>`).join("")}</div>
+ <div id="labels"></div>
  <header>
  <div class="glass brand"><button id="menu" title="Меню">${icon("Menu")}</button><svg viewBox="0 0 40 36" width="38" fill="#35e4d3"><path d="M1 30 17 4h7L8 30zm11 0L26 7l13 23h-8l-5-10-6 10z"/></svg>Transport Empire</div>
  <button class="glass" id="funds">${icon("Wallet")}<b id="balance"></b><i></i>${icon("ChartNoAxesCombined")}<span id="profit"></span></button>
@@ -99,4 +108,5 @@ export function layout(sites) {
  <aside class="glass" id="panel" hidden></aside>
  <div class="controls glass"><button id="home" title="Обзор карты">${icon("Scan")}</button><button id="plus" title="Приблизить">${icon("Plus")}</button><button id="minus" title="Отдалить">${icon("Minus")}</button><button id="layers" title="Подписи объектов">${icon("Layers")}</button></div>
  <nav class="glass"></nav><div id="toast" hidden></div>`;
+  siteLabels(sites);
 }

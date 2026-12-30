@@ -54,7 +54,8 @@ function overlaps(path, other, sharedPair) {
         z = p.z + dz * t;
       if (
         [path[0], path.at(-1), other[0], other.at(-1)].some(
-          (s) => Math.hypot(s.x - x, s.z - z) < 6,
+          (s) =>
+            Math.hypot(s.x - x, s.z - z) < (s.type === "junction" ? 2.4 : 6),
         )
       )
         continue;
@@ -70,7 +71,7 @@ export function inspectPlan(game, link) {
   const path = alignment(game, link);
   for (const [i, s] of game.sites.entries()) {
     if (i === a || i === b) continue;
-    if (clearance(s, path) < 7.7)
+    if (clearance(s, path) < (s.type === "junction" ? 2.2 : 7.7))
       return "Трасса проходит через объект «" + s.name + "»";
   }
   for (const other of game.links) {

@@ -520,6 +520,7 @@ export function createSites(scene, sites, seed, links = []) {
   }
 
   for (const [index, { x, z, type }] of sites.entries()) {
+    if (type === "junction") continue;
     lots = [];
     origin = new THREE.Matrix4().makeTranslation(x, 0, z);
     if (type === "city") town();

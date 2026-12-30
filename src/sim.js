@@ -1,3 +1,4 @@
+import { isJunction, maxJunctions, validJunction } from "./junctions.js";
 import { blocked } from "./crossings.js";
 import { holdRoad } from "./headway.js";
 import { construction } from "./planning.js";
@@ -105,7 +106,13 @@ function endpoints(game, a, b, mode) {
       a !== b &&
       game.sites[a] &&
       game.sites[b],
-    "Выберите две разные станции",
+    "Выберите две разные точки",
+  );
+  requireState(
+    [game.sites[a], game.sites[b]].every(
+      (s) => !isJunction(s) || s.mode === mode,
+    ),
+    "Узел предназначен для другого вида транспорта",
   );
 }
 
@@ -286,6 +293,7 @@ export function sell(game, id) {
 
 function produce(game) {
   game.sites.forEach((site, i) => {
+    if (isJunction(site)) return;
     const recipe = recipes[site.type];
     if (site.type === "city") {
       if (game.tick % 8) return;
@@ -330,8 +338,11 @@ export function sharedTrack(first, second) {
 function requestTrack(game, line) {
   line.queuedAt ??= game.tick;
   for (const other of game.lines) {
-    if (other === line || other.mode !== "rail" || !sharedTrack(line, other))
-      continue;
+    if (other === line || other.mode !== "rail") continue;
+    const sharedJunction = line.path.some(
+      (i) => isJunction(game.sites[i]) && other.path.includes(i),
+    );
+    if (!sharedJunction && !sharedTrack(line, other)) continue;
     if (
       !other.wait ||
       other.queuedAt < line.queuedAt ||
@@ -439,8 +450,19 @@ export function validate(game) {
   const expected = sitesFor(game.seed);
   for (const field of ["sites", "links", "lines", "ledger"])
     requireState(Array.isArray(game[field]));
-  requireState(game.sites.length === expected.length);
+  requireState(
+    game.sites.length >= expected.length &&
+      game.sites.length <= expected.length + maxJunctions,
+  );
+  for (let i = expected.length; i < game.sites.length; i++) {
+    const site = game.sites[i];
+    requireState(
+      isJunction(site) &&
+        validJunction(game.sites.slice(0, i), site, i - expected.length + 1),
+    );
+  }
   game.sites.forEach((s, i) => {
+    if (i >= expected.length) return;
     const base = expected[i];
     for (const key of ["name", "x", "z", "type"])
       requireState(s?.[key] === base[key]);
