@@ -489,6 +489,31 @@ try {
   await click("[data-depot]");
   await page.getByRole("button", { name: "В депо", exact: true }).waitFor();
   await click("#close");
+  // Long platforms at both ends, then a five-wagon train.
+  await click("#fleet");
+  assert.equal(
+    await page.locator('[data-wagons] option[value="5"]').isDisabled(),
+    true,
+  );
+  await click("#close");
+  for (const site of [0, 3]) {
+    await click(`[data-site="${site}"]`);
+    await click("#extend-platforms");
+    await page.getByText(/Длинные платформы: 1 из 4/).waitFor();
+    await click("#close");
+  }
+  await click("#fleet");
+  await page.locator("[data-wagons]").selectOption("5");
+  await page
+    .locator("#panel")
+    .getByText(/\/60 ·/)
+    .waitFor();
+  await page.screenshot({ path: "artifacts/consist-fleet.png" });
+  await click("[data-watch]");
+  await click('[data-speed="2"]');
+  await page.waitForTimeout(2500);
+  await click("#pause");
+  await page.screenshot({ path: "artifacts/long-train.png" });
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));

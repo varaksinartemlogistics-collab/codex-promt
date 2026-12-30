@@ -1,18 +1,22 @@
 import { alignment } from "./alignment.js";
 import { sidingWait } from "./blocks.js";
+import { wagons } from "./consist.js";
 
 // Push-pull train dimensions and visual progress, shared with the renderer.
 // The simulator runs endpoint to endpoint but models must fit on the track.
 export const pitch = 1.86;
-export const carCount = 4;
-const halfTrain = (pitch * carCount) / 2;
-const inset = (line) => (line.mode === "rail" ? halfTrain + 3 : 0.82);
+// The locomotive and its wagons.
+export const cars = (line) => wagons(line) + 1;
+const halfTrain = (line) => (pitch * cars(line)) / 2;
+// The same for any length of rail set: a longer train reaches further past its
+// centre at both ends, but does not jump when wagons are added.
+const inset = (line) => (line.mode === "rail" ? pitch * 2 + 3 : 0.82);
 export function center(line, distance = line.distance) {
   return inset(line) + distance * (1 - (2 * inset(line)) / line.length);
 }
 // How far a train has to run, in simulation distance, to move its own length.
 export function trainLength(line) {
-  return (pitch * carCount) / (1 - (2 * inset(line)) / line.length);
+  return (pitch * cars(line)) / (1 - (2 * inset(line)) / line.length);
 }
 // The simulation distance at which the centre is drawn `at` units from A.
 export function distanceAt(line, at) {
@@ -78,7 +82,7 @@ function intersect(road, rail, result) {
       rail.hits.push({
         crossing,
         at: b.offset + u * b.size,
-        margin: halfTrain + clearance,
+        margin: clearance,
       });
     }
   }
@@ -149,7 +153,8 @@ function occupied(game, network, crossing) {
         continue;
       const ahead = (stop.at - center(line)) * (line.returning ? -1 : 1);
       // Signal before the nose enters, release only once the tail is clear.
-      if (ahead >= -stop.margin && ahead <= stop.margin + 8) return true;
+      const margin = stop.margin + halfTrain(line);
+      if (ahead >= -margin && ahead <= margin + 8) return true;
     }
   }
   return false;

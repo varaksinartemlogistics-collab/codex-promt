@@ -156,8 +156,9 @@ export function platformModels(game) {
     // Platforms alternate sides of the track, the second pair further out.
     for (let i = 0; i < platforms(site); i++) {
       const z = (i % 2 ? -1 : 1) * (0.85 + 0.75 * Math.floor(i / 2));
-      slab(2.4, 0.2, z, 2.8, 0.22, 0.42, 0xd9d3c4);
-      slab(2.4, 0.33, z - Math.sign(z) * 0.17, 2.8, 0.04, 0.07, 0xf2c14e);
+      const [x, size] = site.longPlatforms ? [3.1, 4.2] : [2.4, 2.8];
+      slab(x, 0.2, z, size, 0.22, 0.42, 0xd9d3c4);
+      slab(x, 0.33, z - Math.sign(z) * 0.17, size, 0.04, 0.07, 0xf2c14e);
     }
     if (site.depot) {
       const { x, z } = depotPlot(game, index, frame);

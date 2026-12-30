@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Distances run from A to B even when travelling back. Rail consists are
 // push-pull sets: they reverse without flipping the cars at the platform.
-import { center, pitch, carCount } from "./crossings.js";
+import { center, pitch, cars as carCount } from "./crossings.js";
 import { holdRoad } from "./headway.js";
 import { originOf } from "./cargo.js";
 import { sidingWait } from "./blocks.js";
@@ -179,12 +179,13 @@ function model(name) {
 function spawn(game, line, scene) {
   const road = line.mode === "road";
   const cars = [];
-  for (let i = 0; i < (road ? 1 : carCount); i++) {
+  const count = road ? 1 : carCount(line);
+  for (let i = 0; i < count; i++) {
     const type = road
       ? line.passenger
         ? "bus"
         : "truck"
-      : i === carCount - 1
+      : i === count - 1
         ? "engine"
         : line.passenger
           ? "coach"
@@ -219,7 +220,11 @@ export function createTraffic(scene, game) {
         fleet.delete(line);
       }
     for (const line of active) {
-      if (!fleet.has(line)) fleet.set(line, spawn(game, line, scene));
+      const size = line.mode === "road" ? 1 : carCount(line);
+      if (fleet.get(line)?.length !== size) {
+        scene.remove(...(fleet.get(line) ?? []));
+        fleet.set(line, spawn(game, line, scene));
+      }
       const cars = fleet.get(line);
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i];
@@ -247,7 +252,7 @@ export function createTraffic(scene, game) {
           car.rotation.y = -Math.atan2(p.dz, p.dx);
         } else {
           // Sample each end independently so adjacent couplers meet at bends.
-          const back = center(line) + (i - carCount / 2) * pitch;
+          const back = center(line) + (i - cars.length / 2) * pitch;
           const [a, b] = [back, back + pitch].map((s) =>
             loopShift(game, line, s, sample(game, line, s)),
           );

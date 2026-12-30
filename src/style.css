@@ -664,3 +664,8 @@ input {
   color: var(--dim);
   line-height: 1.5;
 }
+
+.loading-rule small {
+  flex-basis: 100%;
+  opacity: 0.75;
+}

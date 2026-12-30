@@ -34,7 +34,18 @@ import {
   accepts,
   previewService,
   tripRevenue,
+  orderWagons,
+  resale,
 } from "./sim";
+import {
+  baseWagons,
+  fitsLong,
+  maxWagons,
+  orderedWagons,
+  wagonCost,
+  wagonLoad,
+  wagons,
+} from "./consist";
 import { icon, money, $ } from "./ui";
 import { infrastructure } from "./infrastructure";
 import { position } from "./traffic";
@@ -394,7 +405,36 @@ export function company({
       .join("");
     return `<label class="loading-rule">До полной загрузки
       <select aria-label="Ожидание загрузки линии №${line.id}" data-loading="${line.id}" ${line.selling ? "disabled" : ""}>${options}</select>
-    </label><button data-duplicate="${line.id}">Добавить транспорт · ${money(price(line.mode, line.passenger))}</button>${depotEnds(g, line).length ? `<button data-depot="${line.id}"></button>` : ""}`;
+    </label>${line.mode === "rail" ? consistChoice(line) : ""}<button data-duplicate="${line.id}">Добавить транспорт · ${money(price(line.mode, line.passenger))}</button>${depotEnds(g, line).length ? `<button data-depot="${line.id}"></button>` : ""}`;
+  }
+  function consistChoice(line) {
+    let options = "";
+    for (let count = baseWagons; count <= maxWagons; count++)
+      options += `<option value="${count}">${count} вагон${count < 5 ? "а" : "ов"} · ${count * wagonLoad(line)} ед.</option>`;
+    return `<label class="loading-rule">Состав
+      <select aria-label="Состав линии №${line.id}" data-wagons="${line.id}">${options}</select><small></small>
+    </label>`;
+  }
+  // Which compositions can be ordered now, and what stands in the way.
+  function showConsist(l) {
+    const select = $(`[data-wagons="${l.id}"]`);
+    const current = orderedWagons(l);
+    const long = fitsLong(g, l);
+    for (const option of select.options) {
+      const added = Number(option.value) - current;
+      option.disabled = added > 0 && (!long || g.balance < added * wagonCost);
+    }
+    if (select.value !== String(current) && document.activeElement !== select)
+      select.value = current;
+    select.disabled = l.selling;
+    const note =
+      l.wagonsNext !== undefined
+        ? `Сейчас ${wagons(l)}, сменят на конечной`
+        : long
+          ? `Вагон ${money(wagonCost)}, рейс дороже на 20% за каждый лишний`
+          : "Для 4 и 5 вагонов удлините платформы на обеих конечных";
+    const hint = select.nextElementSibling;
+    if (hint.textContent !== note) hint.textContent = note;
   }
   function depotNote(l) {
     if (l.depot === "parked") return "В депо · " + name(originIndex(l));
@@ -461,6 +501,7 @@ export function company({
         return fleet();
       const markets = new Map();
       for (const l of g.lines) {
+        if (l.mode === "rail") showConsist(l);
         const add = $(`[data-duplicate="${l.id}"]`);
         add.disabled = l.selling || g.balance < price(l.mode, l.passenger);
         const depot = $(`[data-depot="${l.id}"]`);
@@ -494,6 +535,18 @@ export function company({
       $(`[data-loading="${line.id}"]`).onchange = (event) => {
         setLoadingLimit(g, line.id, Number(event.target.value));
       };
+      const consist = $(`[data-wagons="${line.id}"]`);
+      if (consist)
+        consist.onchange = () => {
+          try {
+            orderWagons(g, line.id, Number(consist.value));
+            consist.blur();
+            // Show the new length even while time stands still.
+            redrawNetwork();
+          } catch (error) {
+            toast(error.message);
+          }
+        };
       const depot = $(`[data-depot="${line.id}"]`);
       if (depot)
         depot.onclick = () => {
@@ -536,8 +589,7 @@ export function company({
             const id = +el.dataset.sell,
               l = g.lines.find((l) => l.id === id);
             if (!l || l.selling) return;
-            el.textContent =
-              "За " + money(price(l.mode, l.passenger) * 0.6) + "?";
+            el.textContent = "За " + money(resale(l)) + "?";
             el.onclick = () => {
               sell(g, id);
               fleet();

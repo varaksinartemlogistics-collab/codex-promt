@@ -1,4 +1,10 @@
-import { addPlatform, buildDepot, upgradeTerminal } from "./sim";
+import {
+  addPlatform,
+  buildDepot,
+  extendPlatforms,
+  upgradeTerminal,
+} from "./sim";
+import { extensionCost } from "./consist";
 import { depotCost, depotSpaces, depotUsed } from "./depots";
 import {
   maxPlatforms,
@@ -32,6 +38,11 @@ export function terminalPanel(game, index, reopen, toast, rebuild) {
         : ""
     }
     ${
+      rail && !site.longPlatforms
+        ? `<button id="extend-platforms">Удлинить платформы · ${money(extensionCost)}</button>`
+        : ""
+    }
+    ${
       modes.length && !site.terminalLevel
         ? `<button id="upgrade-terminal">Улучшить · ${money(terminalUpgradeCost)}</button>`
         : ""
@@ -61,6 +72,19 @@ export function terminalPanel(game, index, reopen, toast, rebuild) {
       }
     };
 
+  const extend = $("#extend-platforms");
+  if (extend)
+    extend.onclick = () => {
+      try {
+        extendPlatforms(game, index);
+        rebuild();
+        reopen();
+        toast("Платформы удлинены: сюда входят составы до 5 вагонов");
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+
   const depot = $("#build-depot");
   if (depot)
     depot.onclick = () => {
@@ -78,12 +102,13 @@ export function terminalPanel(game, index, reopen, toast, rebuild) {
   return () => {
     if (rail) {
       const now = platformStatus(game, index);
-      const text = `Платформы: ${now.total} из ${maxPlatforms} · занято ${now.busy}, ждут платформу ${now.waiting}`;
+      const text = `${site.longPlatforms ? "Длинные платформы" : "Платформы"}: ${now.total} из ${maxPlatforms} · занято ${now.busy}, ждут платформу ${now.waiting}`;
       if (lastPlatforms !== text)
         $("#platform-status").textContent = lastPlatforms = text;
     }
     if (add) add.disabled = game.balance < platformCost;
     if (depot) depot.disabled = game.balance < depotCost;
+    if (extend) extend.disabled = game.balance < extensionCost;
     if (site.depot) {
       const text = `Депо: занято ${depotUsed(game, index)} из ${depotSpaces}`;
       if (lastDepot !== text) $("#depot-status").textContent = lastDepot = text;
