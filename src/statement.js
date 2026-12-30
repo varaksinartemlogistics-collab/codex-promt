@@ -43,22 +43,38 @@ export function statement(root, g) {
     const rows = report(g);
     const all = rows.reduce((n, r) => n + r.income - r.expenses, 0);
     const capital = g.ledger[0].amount;
+    const interest = rows.reduce((n, r) => n + (r.interest ?? 0), 0);
+    const debt = rows.reduce((n, r) => n + (r.financing ?? 0), 0);
     el("#totals").innerHTML =
       row("Стартовый капитал", capital, false, false) +
       row("Прибыль от перевозок", all) +
-      row("Стройки и техника", g.balance - capital - all) +
+      (interest ? row("Проценты по кредиту", -interest) : "") +
+      (debt ? row("Заёмные средства", debt, false, false) : "") +
+      row("Стройки и техника", g.balance - capital - all + interest - debt) +
       row("Баланс", g.balance, true, false);
     const from = selected ?? current();
     el("#earlier").disabled = from <= month(0);
     el("#later").disabled = from >= current();
     el("#period").textContent = period(from, span);
-    const { income, expenses, assets } = periodReport(rows, from, span);
+    const {
+      income,
+      expenses,
+      assets,
+      financing = 0,
+      interest: paid = 0,
+    } = periodReport(rows, from, span);
     el("#figures").innerHTML =
       row("Выручка", income) +
       row("Расходы на рейсы", expenses ? -expenses : 0) +
       row("Прибыль от перевозок", income - expenses, true) +
       row("Стройки и техника", assets) +
-      row("Изменение баланса", income - expenses + assets, true);
+      (paid ? row("Проценты по кредиту", -paid) : "") +
+      (financing ? row("Кредит: получено и погашено", financing) : "") +
+      row(
+        "Изменение баланса",
+        income - expenses + assets + financing - paid,
+        true,
+      );
     el("#postings").innerHTML = g.ledger
       .slice(-15)
       .reverse()

@@ -5,6 +5,7 @@ import "./style.css";
 import { navigation } from "./navigation";
 import { report } from "./finance";
 import { statement } from "./statement";
+import { loanPanel } from "./loan-panel.js";
 import { company } from "./company";
 import { library } from "./files";
 import { save, load } from "./storage";
@@ -123,8 +124,16 @@ $("#menu").onclick = () =>
     "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p><small>TRANSPORT EMPIRE · 0.4.0-alpha.1</small>",
   );
 $("#funds").onclick = () => {
-  openPanel("Финансы", '<div id="statement"></div>');
-  live(statement($("#statement"), g));
+  openPanel(
+    "Финансы",
+    '<div id="statement"></div><section id="loan"></section>',
+  );
+  const updateStatement = statement($("#statement"), g);
+  const updateLoan = loanPanel($("#loan"), g, (m) => business.toast(m));
+  live(() => {
+    updateStatement();
+    updateLoan();
+  });
 };
 addEventListener("keydown", (e) => {
   if (e.target.matches("input, select, textarea")) return;
