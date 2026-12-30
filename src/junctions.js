@@ -10,6 +10,10 @@ export const isSiding = (site) => isJunction(site) && site.siding === true;
 export const sidingApproach = 8;
 export const sidingCost = 250_000;
 export const junctionName = (number) => "Узел " + number;
+// Green per approach at a signalled road node, in ticks. 60 is the default
+// and is not stored.
+export const signalGreens = [30, 60, 90, 120];
+export const defaultGreen = 60;
 const spacing = (site) => (isJunction(site) ? 6 : 10);
 
 export function validJunction(sites, site, number) {
@@ -19,6 +23,10 @@ export function validJunction(sites, site, number) {
     (mode === "road" || mode === "rail") &&
     name === junctionName(number) &&
     (site.siding === undefined || (site.siding === true && mode === "rail")) &&
+    (site.green === undefined ||
+      (mode === "road" &&
+        site.green !== defaultGreen &&
+        signalGreens.includes(site.green))) &&
     Number.isFinite(x) &&
     Number.isFinite(z) &&
     Math.abs(x) <= 61 &&
