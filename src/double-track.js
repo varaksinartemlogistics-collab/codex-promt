@@ -38,28 +38,35 @@ export function doubleProblem(game, link) {
   if (game.balance < doubleTrackCost) return "Недостаточно средств";
 }
 
-// Sideways shift of a train's point on a double link. The tracks of a link are
-// the drawn one (trains from A to B) and the second one on the left of that
-// direction, where trains from B to A run. `s` is the distance from the start
-// of the route in the direction of the route's own path (A to B).
+// Sideways shift of a train's point on a double link. Each link has the drawn
+// track, used by trains from A to B, and a second one on the left of that
+// direction, used by trains from B to A. `s` is the distance from the start of
+// the route in the direction of the route's own path; `point` carries the unit
+// direction dx, dz of that path.
 export const gauge = 1.9,
   taper = 2;
 export function doubleShift(game, line, s, point, lengths) {
-  if (!line.returning || line.mode !== "rail") return point;
+  if (line.mode !== "rail") return point;
   let from = 0;
   for (let i = 1; i < line.path.length; i++) {
     const size = lengths[i - 1];
     if (s <= from + size || i === line.path.length - 1) {
       const link = railLink(game, line.path[i - 1], line.path[i]);
       if (!isDouble(link)) return point;
+      // Where the train sets out on this link: the end of its travel.
+      const start = line.returning ? line.path[i] : line.path[i - 1];
+      if (start !== link.b) return point;
+      // Against the link's own direction: the left of A to B is the right of
+      // the path's direction when the path runs from B to A.
+      const turn = line.path[i - 1] === link.a ? 1 : -1;
       const k = Math.max(
         0,
         Math.min(1, Math.min(s - from, from + size - s) / taper),
       );
       return {
         ...point,
-        x: point.x + gauge * k * point.dz,
-        z: point.z - gauge * k * point.dx,
+        x: point.x + turn * gauge * k * point.dz,
+        z: point.z - turn * gauge * k * point.dx,
       };
     }
     from += size;

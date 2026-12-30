@@ -10,7 +10,8 @@
     "stress:rail": "node scripts/rail-stress.js",
     "check:offline": "node tests/offline.js chromium firefox",
     "study:payback": "node scripts/payback.js",
-    "study:perf": "node scripts/perf.js"
+    "study:perf": "node scripts/perf.js",
+    "study:double": "node scripts/double-track.js"
   },
   "repository": {
     "type": "git",

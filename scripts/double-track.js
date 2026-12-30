@@ -1,0 +1,47 @@
+// Number of trips of all trains on Берёзов ↔ Северск through two nodes, with
+// both towns always full, without improvements and with a second track on all
+// three links (and on one link only, which changes nothing).
+//
+//   node scripts/double-track.js [ticks]
+import { addJunction } from "../src/junctions.js";
+import { build, buildSecondTrack, buy, newGame, step } from "../src/sim.js";
+
+const ticks = Number(process.argv[2]) || 20_000;
+
+function trips(double, trains) {
+  const g = newGame(1950);
+  g.balance = 100_000_000;
+  g.ledger[0].amount = 5_000_000;
+  g.ledger.push({ tick: 0, label: "Тестовый взнос", amount: 95_000_000 });
+  const near = addJunction(g, "rail", { x: 7, z: -3 });
+  const far = addJunction(g, "rail", { x: 6, z: -13 });
+  const links = [
+    build(g, 0, near, "rail", 0),
+    build(g, near, far, "rail", 0),
+    build(g, far, 6, "rail", 0),
+  ];
+  links.slice(0, double).forEach((link) => buildSecondTrack(g, link));
+  for (let i = 0; i < trains / 2; i++) {
+    buy(g, 0, 6, "rail");
+    buy(g, 6, 0, "rail");
+  }
+  for (let t = 0; t < ticks; t++) {
+    step(g);
+    for (const i of [0, 6]) {
+      const site = g.sites[i];
+      site.waiting[6 - i] = 60;
+      site.stock = site.waiting.reduce((a, b) => a + b, 0);
+    }
+  }
+  return g.lines.reduce((n, l) => n + l.trips, 0);
+}
+
+console.log(`Рейсы за ${ticks} шагов\n`);
+console.log(
+  "| Поездов | Без улучшений | Второй путь на одном участке | Второй путь на всех |",
+);
+console.log("|---|---|---|---|");
+for (const trains of [2, 4, 6])
+  console.log(
+    `| ${trains} | ${trips(0, trains)} | ${trips(1, trains)} | ${trips(3, trains)} |`,
+  );

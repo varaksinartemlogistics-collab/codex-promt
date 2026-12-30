@@ -24,6 +24,7 @@ import {
 } from "./junctions.js";
 import { roadSignals, signalGreen, clearanceTicks } from "./road-signals.js";
 import { sidingTracks } from "./sidings.js";
+import { secondTracks } from "./double-visual.js";
 import { platformModels } from "./platforms.js";
 import { newGame, setSignalGreen, step, upgradeSiding } from "./sim";
 import { createWorld } from "./world";
@@ -56,7 +57,7 @@ function init() {
     g.seed,
     g.sites.filter((s) => s.type !== "junction"),
   );
-  let towns, gates, loops, stops;
+  let towns, gates, loops, stops, seconds;
   const extend = network(v, g);
   tracks = () => {
     if (towns) removeModel(towns);
@@ -69,6 +70,9 @@ function init() {
     if (loops) removeModel(loops);
     loops = sidingTracks(g);
     v.scene.add(loops);
+    if (seconds) removeModel(seconds);
+    seconds = secondTracks(g);
+    v.scene.add(seconds);
     if (stops) removeModel(stops);
     stops = platformModels(g);
     v.scene.add(stops);

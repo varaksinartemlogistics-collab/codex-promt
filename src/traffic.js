@@ -1,5 +1,4 @@
 import { inDepot } from "./terminals.js";
-import { itinerary } from "./alignment.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -10,6 +9,8 @@ import { holdRoad } from "./headway.js";
 import { originOf } from "./cargo.js";
 import { sidingWait } from "./blocks.js";
 import { loopShift } from "./sidings.js";
+import { doubleShift } from "./double-track.js";
+import { itinerary, segment, length } from "./alignment.js";
 
 const paths = new WeakMap();
 function sample(game, line, distance) {
@@ -27,6 +28,19 @@ function sample(game, line, distance) {
     }
     distance -= length;
   }
+}
+
+// Lengths of the links of a route, which never change under a running line.
+const sizes = new WeakMap();
+function linkSizes(game, line) {
+  if (!sizes.has(line.path))
+    sizes.set(
+      line.path,
+      line.path
+        .slice(1)
+        .map((to, i) => length(segment(game, line.path[i], to, line.mode))),
+    );
+  return sizes.get(line.path);
 }
 
 function lane(game, line) {
@@ -254,7 +268,18 @@ export function createTraffic(scene, game) {
           // Sample each end independently so adjacent couplers meet at bends.
           const back = center(line) + (i - cars.length / 2) * pitch;
           const [a, b] = [back, back + pitch].map((s) =>
-            loopShift(game, line, s, sample(game, line, s)),
+            loopShift(
+              game,
+              line,
+              s,
+              doubleShift(
+                game,
+                line,
+                s,
+                sample(game, line, s),
+                linkSizes(game, line),
+              ),
+            ),
           );
           car.position.set((a.x + b.x) / 2, 0.18, (a.z + b.z) / 2);
           car.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
