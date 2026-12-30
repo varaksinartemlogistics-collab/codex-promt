@@ -44,6 +44,8 @@ test("buying terminal equipment shortens the slot and books the exact investment
   assert.throws(() => upgradeTerminal(g, 0), /уже/);
   assert.throws(() => upgradeTerminal(g, 4), /подъездной/);
   assert.equal(encode(g), updated);
-  for (let i = 0; i < 8; i++) step(g);
+  // The only platform is free once the first train leaves, so the second one
+  // still needs its full 10-tick stop, longer than the shortened slot.
+  for (let i = 0; i < 10; i++) step(g);
   assert.ok(b.load);
 });

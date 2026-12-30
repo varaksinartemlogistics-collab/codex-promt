@@ -5,8 +5,10 @@ const intervals = {
 
 export const terminalUpgradeCost = 300_000;
 
+// Each rail platform sends its own train, so platforms divide the gap.
 export function terminalInterval(site, mode) {
-  return intervals[mode][site.terminalLevel ?? 0];
+  const gap = intervals[mode][site.terminalLevel ?? 0];
+  return mode === "rail" ? Math.ceil(gap / (site.platforms ?? 1)) : gap;
 }
 
 export function originIndex(line) {

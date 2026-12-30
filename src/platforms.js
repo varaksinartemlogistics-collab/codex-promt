@@ -1,0 +1,138 @@
+// Rail station platforms. A train needs one to stand at a terminal; without a
+// free one it waits outside, holding no track and no cargo, first come first
+// served. Every platform also adds a departure slot to the station.
+import {
+  BoxGeometry,
+  Color,
+  InstancedMesh,
+  Matrix4,
+  MeshLambertMaterial,
+} from "three";
+import { segment } from "./alignment.js";
+import { originIndex } from "./terminals.js";
+
+export const maxPlatforms = 4;
+export const platformCost = 200_000;
+
+export const platforms = (site) => site.platforms ?? 1;
+
+export const awaitsPlatform = (line) =>
+  line.mode === "rail" && line.wait > 0 && line.platform === undefined;
+
+const standing = (game, index) =>
+  game.lines.filter(
+    (line) => line.mode === "rail" && line.wait && originIndex(line) === index,
+  );
+
+const older = (a, b) => (a.arrivedAt ?? 0) - (b.arrivedAt ?? 0) || a.id - b.id;
+
+export function platformStatus(game, index) {
+  const here = standing(game, index);
+  const busy = here.filter((line) => line.platform !== undefined).length;
+  return {
+    total: platforms(game.sites[index]),
+    busy,
+    waiting: here.length - busy,
+  };
+}
+
+// True once the train stands at a platform of its terminal.
+export function takePlatform(game, line) {
+  if (line.mode !== "rail" || line.platform !== undefined) return true;
+  const index = originIndex(line);
+  const taken = new Set();
+  let ahead = 0;
+  for (const other of standing(game, index)) {
+    if (other === line) continue;
+    if (other.platform !== undefined) taken.add(other.platform);
+    else if (older(other, line) < 0) ahead++;
+  }
+  const total = platforms(game.sites[index]);
+  if (total - taken.size <= ahead) return false;
+  let number = 1;
+  while (taken.has(number)) number++;
+  line.platform = number;
+  return true;
+}
+
+export function leavePlatform(line) {
+  delete line.platform;
+  delete line.arrivedAt;
+}
+
+export function validPlatforms(game) {
+  const taken = new Set();
+  return game.lines.every((line) => {
+    const { platform, arrivedAt } = line;
+    if (platform === undefined && arrivedAt === undefined) return true;
+    if (line.mode !== "rail" || !line.wait) return false;
+    if (
+      arrivedAt !== undefined &&
+      !(
+        Number.isSafeInteger(arrivedAt) &&
+        arrivedAt >= 0 &&
+        arrivedAt <= game.tick
+      )
+    )
+      return false;
+    if (platform === undefined) return true;
+    const index = originIndex(line);
+    const key = index + ":" + platform;
+    if (
+      !Number.isInteger(platform) ||
+      platform < 1 ||
+      platform > platforms(game.sites[index]) ||
+      taken.has(key)
+    )
+      return false;
+    taken.add(key);
+    return true;
+  });
+}
+
+// Platform slabs beside the track, along the first railway leaving the station.
+export function platformModels(game) {
+  const parts = [];
+  game.sites.forEach((site, index) => {
+    if (site.type === "junction") return;
+    const link = game.links.find(
+      (l) => l.mode === "rail" && (l.a === index || l.b === index),
+    );
+    if (!link) return;
+    const [from, to] = segment(
+      game,
+      index,
+      link.a === index ? link.b : link.a,
+      "rail",
+    );
+    const frame = new Matrix4()
+      .makeRotationY(-Math.atan2(to.z - from.z, to.x - from.x))
+      .setPosition(from.x, 0, from.z);
+    const slab = (x, y, z, w, h, d, color) =>
+      parts.push({
+        matrix: new Matrix4()
+          .makeScale(w, h, d)
+          .setPosition(x, y, z)
+          .premultiply(frame),
+        color,
+      });
+    // Platforms alternate sides of the track, the second pair further out.
+    for (let i = 0; i < platforms(site); i++) {
+      const z = (i % 2 ? -1 : 1) * (0.85 + 0.75 * Math.floor(i / 2));
+      slab(2.4, 0.2, z, 2.8, 0.22, 0.42, 0xd9d3c4);
+      slab(2.4, 0.33, z - Math.sign(z) * 0.17, 2.8, 0.04, 0.07, 0xf2c14e);
+    }
+  });
+  const mesh = new InstancedMesh(
+    new BoxGeometry(),
+    new MeshLambertMaterial(),
+    parts.length,
+  );
+  const color = new Color();
+  parts.forEach((part, i) => {
+    mesh.setMatrixAt(i, part.matrix);
+    mesh.setColorAt(i, color.set(part.color));
+  });
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}

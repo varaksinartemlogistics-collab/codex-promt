@@ -16,6 +16,7 @@ import { clock, date } from "./clock";
 import { Vector3 } from "three";
 import { removeJunction, sidingCost, sidingProblem } from "./junctions.js";
 import { sidingTracks } from "./sidings.js";
+import { platformModels } from "./platforms.js";
 import { newGame, step, upgradeSiding } from "./sim";
 import { createWorld } from "./world";
 import { createSites } from "./sites";
@@ -47,7 +48,7 @@ function init() {
     g.seed,
     g.sites.filter((s) => s.type !== "junction"),
   );
-  let towns, gates, loops;
+  let towns, gates, loops, stops;
   const extend = network(v, g);
   tracks = () => {
     if (towns) removeModel(towns);
@@ -60,6 +61,9 @@ function init() {
     if (loops) removeModel(loops);
     loops = sidingTracks(g);
     v.scene.add(loops);
+    if (stops) removeModel(stops);
+    stops = platformModels(g);
+    v.scene.add(stops);
     dirty = true;
   };
   tracks();
@@ -217,6 +221,7 @@ function inspect(i) {
     i,
     () => inspect(i),
     (m) => business.toast(m),
+    () => tracks(),
   );
   const updateWarehouse = warehousePanel(
     g,

@@ -1,8 +1,14 @@
-import { upgradeTerminal } from "./sim";
+import { addPlatform, upgradeTerminal } from "./sim";
+import {
+  maxPlatforms,
+  platformCost,
+  platforms,
+  platformStatus,
+} from "./platforms";
 import { terminalStatus, terminalUpgradeCost } from "./terminals";
 import { $, money } from "./ui";
 
-export function terminalPanel(game, index, reopen, toast) {
+export function terminalPanel(game, index, reopen, toast, rebuild) {
   const panel = $("#terminal");
   const site = game.sites[index];
   const modes = ["road", "rail"].filter((mode) =>
@@ -10,7 +16,14 @@ export function terminalPanel(game, index, reopen, toast) {
       (link) => link.mode === mode && (link.a === index || link.b === index),
     ),
   );
+  const rail = modes.includes("rail");
   panel.innerHTML = `<b>Терминал</b><div id="terminal-status"></div>
+    ${rail ? `<p id="platform-status"></p>` : ""}
+    ${
+      rail && platforms(site) < maxPlatforms
+        ? `<button id="add-platform">Добавить платформу · ${money(platformCost)}</button>`
+        : ""
+    }
     ${
       modes.length && !site.terminalLevel
         ? `<button id="upgrade-terminal">Улучшить · ${money(terminalUpgradeCost)}</button>`
@@ -28,8 +41,28 @@ export function terminalPanel(game, index, reopen, toast) {
       }
     };
 
-  let last;
+  const add = $("#add-platform");
+  if (add)
+    add.onclick = () => {
+      try {
+        addPlatform(game, index);
+        rebuild();
+        reopen();
+        toast("Платформа построена");
+      } catch (error) {
+        toast(error.message);
+      }
+    };
+
+  let last, lastPlatforms;
   return () => {
+    if (rail) {
+      const now = platformStatus(game, index);
+      const text = `Платформы: ${now.total} из ${maxPlatforms} · занято ${now.busy}, ждут платформу ${now.waiting}`;
+      if (lastPlatforms !== text)
+        $("#platform-status").textContent = lastPlatforms = text;
+    }
+    if (add) add.disabled = game.balance < platformCost;
     const status =
       modes
         .map((mode) => {

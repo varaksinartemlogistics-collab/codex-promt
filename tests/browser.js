@@ -135,6 +135,19 @@ try {
   );
   await click("#pause");
   await page.screenshot({ path: "artifacts/network.png" });
+  // Platforms: build one at the first station with a railway.
+  for (let i = 0; ; i++) {
+    assert.ok(i < 9, "no railway station");
+    await click(`[data-site="${i}"]`);
+    if (await page.locator("#add-platform").count()) break;
+  }
+  await click("#add-platform");
+  await page.getByText("Платформа построена", { exact: true }).waitFor();
+  assert.match(await page.locator("#platform-status").textContent(), /2 из 4/);
+  await click("#focus");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: "artifacts/platforms.png" });
+  await click("#close");
   await click('[data-site="0"]');
   await page
     .locator("#market")
