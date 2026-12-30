@@ -8,6 +8,7 @@ export const day = 100;
 // 0 sends a vehicle as soon as it is ready, "even" spreads the fleet over the
 // round trip, a number is the shortest gap in ticks between two departures.
 export const intervals = [0, "even", 25, 50, 100, 200];
+export const titleLimit = 40;
 export const speed = (mode) => (mode === "road" ? 0.35 : 0.5);
 
 export function sameRoute(a, b) {
@@ -72,6 +73,17 @@ export function recordDeparture(game, line) {
 }
 
 export function validSchedule(game, line) {
+  const { title } = line;
+  if (
+    title !== undefined &&
+    !(
+      typeof title === "string" &&
+      title &&
+      title === title.trim() &&
+      title.length <= titleLimit
+    )
+  )
+    return false;
   if (
     line.interval !== undefined &&
     !intervals.slice(1).includes(line.interval)
