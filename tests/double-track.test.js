@@ -66,7 +66,8 @@ function run(g, ticks, each = () => {}) {
   }
 }
 
-// Trains of one direction never share a link, whatever the track.
+// Trains of one direction never share a link of a single track. On a double
+// track they may follow each other, kept apart by blocks (tests/autoblock.test.js).
 function assertSameDirectionSeparated(g) {
   const used = new Set();
   for (const l of g.lines) {
@@ -77,6 +78,7 @@ function assertSameDirectionSeparated(g) {
     const path = route[k].path;
     for (let i = 1; i < path.length; i++) {
       const key = path[i - 1] + ">" + path[i];
+      if (path.double) continue;
       assert.ok(!used.has(key), "two trains in one direction on " + key);
       used.add(key);
     }
@@ -176,7 +178,7 @@ test("a route with one single link keeps the old blocking", () => {
   }
 });
 
-test("trains of one direction still take one block each", () => {
+test("trains of one direction on a double route keep running", () => {
   const { g } = line({ double: 3 });
   fleet(g, 6);
   together(g, 3000);

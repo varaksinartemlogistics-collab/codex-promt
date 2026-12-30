@@ -1,14 +1,16 @@
 // Number of trips of all trains on Берёзов ↔ Северск through two nodes, with
-// both towns always full, without improvements and with a second track on all
-// three links (and on one link only, which changes nothing).
+// both towns always full: without improvements, with a second track on all
+// three links without block sections, and with block sections (autoblock).
 //
 //   node scripts/double-track.js [ticks]
+import { setAutoblock } from "../src/blocks.js";
 import { addJunction } from "../src/junctions.js";
 import { build, buildSecondTrack, buy, newGame, step } from "../src/sim.js";
 
 const ticks = Number(process.argv[2]) || 20_000;
 
-function trips(double, trains) {
+function trips(double, trains, blocks = true) {
+  setAutoblock(blocks);
   const g = newGame(1950);
   g.balance = 100_000_000;
   g.ledger[0].amount = 5_000_000;
@@ -38,10 +40,10 @@ function trips(double, trains) {
 
 console.log(`Рейсы за ${ticks} шагов\n`);
 console.log(
-  "| Поездов | Без улучшений | Второй путь на одном участке | Второй путь на всех |",
+  "| Поездов | Без улучшений | Второй путь | Второй путь + автоблокировка |",
 );
 console.log("|---|---|---|---|");
 for (const trains of [2, 4, 6])
   console.log(
-    `| ${trains} | ${trips(0, trains)} | ${trips(1, trains)} | ${trips(3, trains)} |`,
+    `| ${trains} | ${trips(0, trains)} | ${trips(3, trains, false)} | ${trips(3, trains, true)} |`,
   );

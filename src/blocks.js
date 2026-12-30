@@ -13,6 +13,11 @@ import { speed } from "./schedule.js";
 
 const epsilon = 1e-6;
 
+// Switch for the measurement script: without block sections a double track
+// takes one train per direction, as in the first slice of the second track.
+export let autoblock = true;
+export const setAutoblock = (on) => (autoblock = on);
+
 // Distance from A to every node. Links under an assigned route are immutable.
 const measured = new WeakMap();
 function offsets(game, line) {
@@ -52,7 +57,7 @@ export function sections(game, line) {
       path.double = true;
       // The last section has no siding at its end: followers may share it,
       // kept apart by block sections.
-      if (end === last) path.autoblock = true;
+      if (end === last && autoblock) path.autoblock = true;
     }
     return {
       path,
