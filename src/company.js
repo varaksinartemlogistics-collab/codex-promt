@@ -1,3 +1,4 @@
+import { offer } from "./market-panel.js";
 import { Plane, Raycaster, Vector2, Vector3 } from "three";
 import { addJunction, isJunction } from "./junctions.js";
 import { affectedTrees } from "./network.js";
@@ -15,6 +16,7 @@ import {
   roadDelay,
   accepts,
   previewService,
+  tripRevenue,
 } from "./sim";
 import { icon, money, $ } from "./ui";
 import { infrastructure } from "./infrastructure";
@@ -195,10 +197,21 @@ export function company({
                 : "Нет подходящего груза",
             );
           const line = previewService(g, a, b, mode);
-          $("#cargo").textContent = line.cargo + " · " + line.capacity;
+          const cargo = $("#cargo");
+          cargo.textContent = line.cargo + " · " + line.capacity;
+          const cityDelivery = !passenger && to === "city";
           const cost = price(mode, passenger);
-          let lastBalance;
+          let lastBalance, lastOffer;
           live(() => {
+            if (cityDelivery) {
+              const quote = offer(g, line);
+              if (lastOffer !== quote) {
+                lastOffer = quote;
+                cargo.innerHTML = `${line.cargo} · ${line.capacity}<br><small>Прогноз: ${quote}</small>`;
+                cargo.title =
+                  "Прогноз выручки при наличии товара. Ставка фиксируется при отправлении, оплата — при доставке.";
+              }
+            }
             if (lastBalance === g.balance) return;
             lastBalance = g.balance;
             $("#confirm").disabled = cost > g.balance;
@@ -303,11 +316,21 @@ export function company({
     live(() => {
       if ($("#panel").querySelectorAll("section").length !== g.lines.length)
         return fleet();
+      const markets = new Map();
       for (const l of g.lines) {
         const add = $(`[data-duplicate="${l.id}"]`);
         add.disabled = l.selling || g.balance < price(l.mode, l.passenger);
+        const contract =
+          l.order !== undefined
+            ? " · К оплате " + money(tripRevenue(g, l))
+            : !l.passenger &&
+                !l.returning &&
+                l.wait &&
+                g.sites[l.b].type === "city"
+              ? " · Прогноз: " + offer(g, l, markets)
+              : "";
         $("#line" + l.id).textContent =
-          `${l.queuedAt != null ? "Путь занят" : (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}`;
+          `${l.queuedAt != null ? "Путь занят" : (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}${contract}`;
       }
     });
     for (const line of g.lines) {

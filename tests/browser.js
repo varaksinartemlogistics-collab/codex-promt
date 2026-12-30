@@ -21,7 +21,10 @@ try {
     console.error(e);
   });
   page.on("console", (m) => {
-    if (m.type() === "error") console.error(m.text());
+    if (m.type() === "error") {
+      errors.push(m.text());
+      console.error(m.text());
+    }
   });
   await page.goto(
     server.resolvedUrls.local[0] + (process.env.HIGH ? "" : "?low"),
@@ -45,7 +48,13 @@ try {
   await page.locator("#upgrade-terminal").click();
   assert.match(await page.locator("#terminal-status").textContent(), /144 мин/);
   await page.screenshot({ path: "artifacts/terminal.png" });
-  await page.locator("#close").click();
+  await page.locator('[data-product="mill"]').click();
+  assert.match(
+    await page.locator("#cargo").textContent(),
+    /Мука.*Спрос 48.*за 8 ед\..*итог за круг \+/,
+  );
+  await page.screenshot({ path: "artifacts/offer.png" });
+  await page.locator("#cancel").click();
   await page.locator("#rail").click();
   await page.locator('[data-site="1"]').click();
   await page.locator('[data-site="2"]').click();
@@ -126,6 +135,24 @@ try {
   );
   await click("#pause");
   await page.screenshot({ path: "artifacts/network.png" });
+  await click('[data-site="0"]');
+  await page
+    .locator("#market")
+    .getByText(/Запас [1-9]/)
+    .first()
+    .waitFor();
+  const demand = await page.locator("#market").textContent();
+  await page.screenshot({ path: "artifacts/market.png" });
+  await click("#files");
+  await click("#save2");
+  await page.locator("#load2").waitFor();
+  await click("#load2");
+  await page.locator("#panel").waitFor({ state: "hidden" });
+  await page.reload();
+  await page.locator("#pause.active").waitFor();
+  await click('[data-site="0"]');
+  assert.equal(await page.locator("#market").textContent(), demand);
+  await click("#close");
   await page.locator("#goal").hover();
   assert.match(
     await page
