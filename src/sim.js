@@ -1,4 +1,9 @@
 import {
+  validWarehouseLevel,
+  warehouseLimit,
+  warehouseUpgradeCost,
+} from "./warehouses.js";
+import {
   originIndex,
   terminalDelay,
   terminalUpgradeCost,
@@ -22,7 +27,6 @@ const layout = [
   ["sawmill", 13, 24, "Лесопилка"],
 ];
 const towns = [0, 3, 6];
-const warehouse = 120;
 const capital = 5_000_000;
 const dwell = 10;
 export const loadingLimits = [0, 25, 50, 100];
@@ -106,6 +110,19 @@ export function upgradeTerminal(game, index) {
   requireState(game.balance >= terminalUpgradeCost, "Недостаточно средств");
   site.terminalLevel = 1;
   book(game, "Модернизация терминала", -terminalUpgradeCost);
+}
+
+export function upgradeWarehouse(game, index) {
+  const site = game.sites[index];
+  requireState(
+    site && site.type !== "city" && !isJunction(site),
+    "Склад предприятия не найден",
+  );
+  const cost = warehouseUpgradeCost(site);
+  requireState(cost !== null, "Склад уже расширен до предела");
+  requireState(game.balance >= cost, "Недостаточно средств");
+  site.warehouseLevel = (site.warehouseLevel ?? 0) + 1;
+  book(game, "Расширение склада", -cost);
 }
 
 function span(game, a, b) {
@@ -345,7 +362,7 @@ function produce(game) {
           site.stock++;
         }
       }
-    } else if (site.stock < warehouse) {
+    } else if (site.stock < warehouseLimit(site)) {
       if (recipe) {
         if (site.input && game.tick % recipe.interval === 0) {
           site.input--;
@@ -361,6 +378,19 @@ function reserved(game, dest) {
     (sum, l) => sum + (l.b === dest && !l.returning ? l.load : 0),
     0,
   );
+}
+
+export function warehouseStatus(game, index) {
+  const site = game.sites[index];
+  const receiving = Boolean(recipes[site.type]);
+  return {
+    capacity: warehouseLimit(site),
+    stock: site.stock,
+    receiving,
+    input: site.input,
+    inbound: receiving ? reserved(game, index) : 0,
+    upgradeCost: warehouseUpgradeCost(site),
+  };
 }
 
 // Single track. Reserve the entire route atomically until arrival. A queued
@@ -409,7 +439,7 @@ function depart(game, line) {
     const space =
       receiver.type === "city"
         ? Infinity
-        : warehouse - receiver.input - reserved(game, dest);
+        : warehouseLimit(receiver) - receiver.input - reserved(game, dest);
     load = Math.min(line.capacity, origin.stock, space);
   }
   if (carries && line.loadingLimit && load < line.capacity) {
@@ -537,9 +567,10 @@ export function validate(game) {
       );
     for (const key of ["name", "x", "z", "type"])
       requireState(s?.[key] === base[key]);
+    requireState(validWarehouseLevel(s));
     requireState(
-      count(s.stock, warehouse) &&
-        count(s.input, warehouse) &&
+      count(s.stock, warehouseLimit(s)) &&
+        count(s.input, warehouseLimit(s)) &&
         count(s.delivered),
     );
     requireState(
@@ -613,7 +644,8 @@ export function validate(game) {
     if (l.selling) requireState(l.load > 0);
   }
   game.sites.forEach((s, i) => {
-    if (recipes[s.type]) requireState(s.input + reserved(game, i) <= warehouse);
+    if (recipes[s.type])
+      requireState(s.input + reserved(game, i) <= warehouseLimit(s));
   });
   let sum = archivedBalance(game),
     last = 0;
