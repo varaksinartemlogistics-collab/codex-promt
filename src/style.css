@@ -549,3 +549,28 @@ input {
   line-height: 1;
   border: 1px solid var(--edge);
 }
+
+.infrastructure-select {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.infrastructure-select select {
+  max-width: 100%;
+  padding: 8px;
+  color: inherit;
+  background: #162832;
+  border: 1px solid #ffffff40;
+  border-radius: 8px;
+}
+
+#rebuild-bend {
+  vertical-align: middle;
+  accent-color: var(--cyan);
+}
+
+#segment-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

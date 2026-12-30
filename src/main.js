@@ -54,12 +54,15 @@ function init() {
   v.renderer.shadowMap.needsUpdate = true;
 }
 init();
+function clearScene() {
+  for (const child of [...v.scene.children])
+    if (!child.isLight) removeModel(child);
+}
 function replace(next) {
   close();
   time(0);
   v.reset();
-  for (const child of [...v.scene.children])
-    if (!child.isLight) removeModel(child);
+  clearScene();
   Object.keys(g).forEach((k) => delete g[k]);
   Object.assign(g, next);
   init();
@@ -108,7 +111,7 @@ $("#layers").onclick = () => ($("#labels").hidden = !$("#labels").hidden);
 $("#menu").onclick = () =>
   openPanel(
     "Управление",
-    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p><small>TRANSPORT EMPIRE · 0.1.1</small>",
+    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p><small>TRANSPORT EMPIRE · 0.1.2</small>",
   );
 $("#funds").onclick = () => {
   openPanel("Финансы", '<div id="statement"></div>');
@@ -166,6 +169,10 @@ const business = company({
   close,
   live,
   tracks: () => tracks(),
+  redrawNetwork() {
+    clearScene();
+    init();
+  },
   files,
   inspect,
 });
