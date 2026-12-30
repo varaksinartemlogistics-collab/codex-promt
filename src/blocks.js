@@ -63,6 +63,7 @@ export function sections(game, line) {
       path,
       start,
       slot: end < last ? way[end] + ">" + way[end + 1] : null,
+      autoblock: !!path.autoblock,
     };
   });
 }
@@ -171,8 +172,9 @@ function overlap(game, a, b) {
 // Block sections of a double track. A section of the last stretch of a route is
 // cut into blocks of this length (world units; the longest train, a locomotive
 // and five wagons, is 11.2 long). A shorter section is one block. Game value,
-// not from the design document.
-export const blockLength = 40;
+// not from the design document: on a route of about 95 units 20 gives twice
+// the trips of 40 with six trains (docs/double-track.md).
+export const blockLength = 20;
 
 // The same double stretch run the same way: trains on it follow one another
 // block by block instead of excluding each other.
@@ -188,8 +190,10 @@ export function follows(a, b) {
 function obstructs(game, holder, section) {
   return (
     holder.tracks.some(
-      (path) => !follows(path, section.path) && overlap(game, path, section.path),
-    ) || (!!section.slot && holder.slots.includes(section.slot))
+      (path) =>
+        !follows(path, section.path) && overlap(game, path, section.path),
+    ) ||
+    (!!section.slot && holder.slots.includes(section.slot))
   );
 }
 
