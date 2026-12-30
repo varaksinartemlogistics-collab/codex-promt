@@ -26,7 +26,7 @@ export function navigation(g, v, business) {
     );
     v.camera.zoom = Math.max(v.camera.zoom, 1.65);
   };
-  function plan(path) {
+  function plan(path, mark) {
     if (!path) {
       preview.hidden = true;
       return;
@@ -53,9 +53,25 @@ export function navigation(g, v, business) {
     overlay.strokeStyle = business.conflict ? "#ff6559" : "#49ffe3";
     overlay.lineWidth = 5;
     overlay.stroke();
+    if (!mark) return;
+    point.set(mark.x, 0.32, mark.z).project(v.camera);
+    overlay.setLineDash([]);
+    overlay.beginPath();
+    overlay.arc(
+      ((point.x + 1) * innerWidth) / 2,
+      ((1 - point.y) * innerHeight) / 2,
+      10,
+      0,
+      Math.PI * 2,
+    );
+    overlay.fillStyle = mark.ok ? "#49ffe3" : "#ff6559";
+    overlay.fill();
+    overlay.lineWidth = 3;
+    overlay.strokeStyle = "#003d42";
+    overlay.stroke();
   }
   return () => {
-    plan(business.path());
+    plan(business.path(), business.mark);
     if (innerWidth < 1060) return;
     ctx.setTransform(440 / 140, 0, 0, 276 / 88, 220, 138);
     ctx.fillStyle = "#153338";

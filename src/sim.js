@@ -45,7 +45,13 @@ import {
 import { blocked } from "./crossings.js";
 import { holdRoad } from "./headway.js";
 import { construction } from "./planning.js";
-import { alignment, segment, length as distance } from "./alignment.js";
+import {
+  alignment,
+  segment,
+  routeLength,
+  length as distance,
+} from "./alignment.js";
+import { splice, validShape } from "./splice.js";
 import { compact, archivedBalance, financedBalance } from "./finance.js";
 import {
   instalment,
@@ -208,6 +214,35 @@ export function upgradeSiding(game, index) {
   book(game, "Строительство разъезда", -sidingCost);
 }
 
+// Replace one rail link with a siding and two links along the same course.
+// Trains keep running: a moving one held the whole link to itself, so whichever
+// half it is on now is still its own, and every train can still finish.
+export function insertSiding(game, link, share) {
+  const { problem, site, links } = splice(game, link, share);
+  requireState(!problem, problem);
+  requireState(game.balance >= sidingCost, "Недостаточно средств");
+  const users = linesUsingLink(game, link);
+  const node = game.sites.push(site) - 1;
+  // The halves take the old link's place, which keeps the side of the loop at
+  // a neighbouring siding.
+  game.links.splice(game.links.indexOf(link), 1, ...links);
+  for (const line of users) {
+    const i = line.path.findIndex((from, j) => {
+      const to = line.path[j + 1];
+      return (
+        (from === link.a && to === link.b) || (from === link.b && to === link.a)
+      );
+    });
+    line.path = line.path.toSpliced(i + 1, 0, node);
+    const total = routeLength(game, line.path, line.mode);
+    line.distance =
+      line.distance === line.length ? total : Math.min(line.distance, total);
+    line.length = total;
+  }
+  book(game, "Строительство разъезда", -sidingCost);
+  return links[0];
+}
+
 function span(game, a, b) {
   const start = game.sites[a],
     end = game.sites[b];
@@ -303,7 +338,11 @@ export function previewRebuild(game, link, bend) {
 
 export function rebuild(game, link, bend) {
   const { link: replacement, cost } = previewRebuild(game, link, bend);
-  requireState(replacement.bend !== (link.bend ?? 0), "Измените изгиб участка");
+  // A shaped half has no bend of its own, so any bend replaces its course.
+  requireState(
+    link.shape || replacement.bend !== (link.bend ?? 0),
+    "Измените изгиб участка",
+  );
   requireState(game.balance >= cost, "Недостаточно средств на перестройку");
   game.links[game.links.indexOf(link)] = replacement;
   book(game, "Перестройка участка", -cost);
@@ -387,9 +426,7 @@ function service(game, a, b, mode, path, via) {
     "Нужны два города, сырьё и его завод или завод и город",
   );
   const capacity = mode === "road" ? (passenger ? 12 : 8) : passenger ? 36 : 24;
-  const length = path
-    .slice(1)
-    .reduce((sum, i, j) => sum + distance(segment(game, path[j], i, mode)), 0);
+  const length = routeLength(game, path, mode);
   const spec = {
     a,
     b,
@@ -728,9 +765,11 @@ export function validate(game) {
     }
   });
   const seen = new Set();
-  for (const { a, b, mode, bend } of game.links) {
+  for (const link of game.links) {
+    const { a, b, mode, bend, shape } = link;
     alignment(game, { a, b, bend });
     endpoints(game, a, b, mode);
+    if (shape !== undefined) requireState(validShape(game, link));
     const key = [mode, Math.min(a, b), Math.max(a, b)].join("/");
     requireState(!seen.has(key));
     seen.add(key);

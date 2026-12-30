@@ -365,6 +365,33 @@ try {
   await click("#close");
   for (let i = 0; i < 4; i++) await click("#plus");
   await page.screenshot({ path: "artifacts/siding.png" });
+  // A siding cut into a track that already carries a train.
+  await click("#files");
+  await page.locator("#seed").fill("1950");
+  await click("#start");
+  await page.getByText("Карта №1950 открыта", { exact: true }).waitFor();
+  await click("#rail");
+  await click('[data-site="0"]');
+  await click('[data-site="6"]');
+  await click("#confirm");
+  await click("#confirm");
+  await click('[data-speed="2"]');
+  await page.waitForTimeout(1500);
+  await click("#pause");
+  await click("#infra");
+  await page.locator("#segment").selectOption("5");
+  await page
+    .locator("#splice-box")
+    .getByText(/Поезда можно не снимать/)
+    .waitFor();
+  await page.screenshot({ path: "artifacts/splice-choose.png" });
+  await click("#splice");
+  await page.getByText("Разъезд построен", { exact: true }).waitFor();
+  assert.equal(await page.locator("#segment option").count(), 7);
+  await click("#fleet");
+  assert.match(await page.locator("#panel section").textContent(), /Узел 1/);
+  await click("#close");
+  await page.screenshot({ path: "artifacts/splice.png" });
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));
