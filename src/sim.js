@@ -115,6 +115,9 @@ const towns = [0, 3, 6];
 const capital = 5_000_000;
 const factoryRate = 95;
 export const loadingLimits = [0, 25, 50, 100];
+// A new freight route waits this long for a full load. Passenger routes and
+// vehicles bought onto an existing route do not take it: they copy the route.
+export const defaultLoadingLimit = 100;
 const goods = {
   city: "Пассажиры",
   quarry: "Камень",
@@ -585,7 +588,14 @@ export function previewService(game, a, b, mode, via) {
   return service(game, a, b, mode, route(game, a, b, mode), via);
 }
 export function buy(game, a, b, mode, via) {
-  return purchase(game, previewService(game, a, b, mode, via));
+  const spec = previewService(game, a, b, mode, via);
+  const mate = game.lines.find((item) => sameRoute(item, spec));
+  const line = purchase(game, spec);
+  if (mate) {
+    if (mate.loadingLimit) line.loadingLimit = mate.loadingLimit;
+  } else if (!line.passenger && defaultLoadingLimit)
+    line.loadingLimit = defaultLoadingLimit;
+  return line;
 }
 
 export function addVehicle(game, id) {

@@ -6,9 +6,9 @@ import {
   addVehicle,
   build,
   buy,
+  defaultLoadingLimit,
   newGame,
   price,
-  setLoadingLimit,
   step,
 } from "../src/sim.js";
 import { pathToFileURL } from "node:url";
@@ -140,7 +140,8 @@ export const chains = [
 const same = (l, a, b, mode) =>
   l.mode === mode && ((l.a === a && l.b === b) || (l.a === b && l.b === a));
 
-// `size` is the population of all three cities at the start; 0 keeps the map
+// `wait` is the loading wait on every leg: 0 none, null as the game sets it
+// for a new route, a number to force it. `size` is the population of all three cities at the start; 0 keeps the map
 // as it is. A larger city is made as the game does it: by earlier deliveries,
 // two residents per unit.
 export function measure([, plan, legs], days, wait = 0, size = 0) {
@@ -161,8 +162,11 @@ export function measure([, plan, legs], days, wait = 0, size = 0) {
     const first = buy(g, a, b, mode, via);
     const leg = [first];
     for (let i = 1; i < count; i++) leg.push(addVehicle(g, first.id));
-    if (wait && !via) setLoadingLimit(g, first.id, wait);
-    for (const line of leg) if (wait && !via) line.loadingLimit = wait;
+    // null keeps what the game gave the new route; a number sets every vehicle.
+    if (wait !== null)
+      for (const line of leg)
+        if (wait) line.loadingLimit = wait;
+        else delete line.loadingLimit;
     lines.push(leg);
   }
   const all = lines.flat();
@@ -213,10 +217,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     );
     console.log("|---|---|---|---|---|---|---|---|---|");
     for (const chain of chains)
-      for (const wait of [0, 100]) {
+      for (const wait of [0, null]) {
         const r = measure(chain, days, wait, size);
         console.log(
-          `| ${chain[0]} | ${r.fleet} | ${wait ? wait + " шагов" : "нет"} | ${r.loads} | ${r.legProfit.map(rub).join(" / ")} | ${rub(r.perDay)} | ${rub(r.capital)} | ${span(r.payback)} | ${r.toTowns.toFixed(1)} |`,
+          `| ${chain[0]} | ${r.fleet} | ${wait === null ? defaultLoadingLimit + " шагов" : "нет"} | ${r.loads} | ${r.legProfit.map(rub).join(" / ")} | ${rub(r.perDay)} | ${rub(r.capital)} | ${span(r.payback)} | ${r.toTowns.toFixed(1)} |`,
         );
       }
   }
