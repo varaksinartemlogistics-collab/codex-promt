@@ -316,13 +316,15 @@ export function upgradeSiding(game, index) {
   book(game, "Строительство разъезда", -sidingCost);
 }
 
-// Replace one rail link with a siding and two links along the same course.
-// Trains keep running: a moving one held the whole link to itself, so whichever
-// half it is on now is still its own, and every train can still finish.
-export function insertSiding(game, link, share) {
-  const { problem, site, links } = splice(game, link, share);
+// Replace one link with a node and two links along the same course.
+// Vehicles keep running: a moving train held the whole link to itself, so
+// whichever half it is on now is still its own, and every train can still
+// finish. Road vehicles keep their distance along the unchanged course.
+function insertNode(game, link, share, siding) {
+  const { problem, site, links } = splice(game, link, share, siding);
   requireState(!problem, problem);
-  requireState(game.balance >= sidingCost, "Недостаточно средств");
+  const cost = siding ? sidingCost : 0;
+  requireState(game.balance >= cost, "Недостаточно средств");
   const users = linesUsingLink(game, link);
   const node = game.sites.push(site) - 1;
   // The halves take the old link's place, which keeps the side of the loop at
@@ -341,9 +343,15 @@ export function insertSiding(game, link, share) {
       line.distance === line.length ? total : Math.min(line.distance, total);
     line.length = total;
   }
-  book(game, "Строительство разъезда", -sidingCost);
+  if (cost) book(game, "Строительство разъезда", -cost);
   return links[0];
 }
+
+export const insertSiding = (game, link, share) =>
+  insertNode(game, link, share, true);
+// A node in the middle of a track, free like any node: a branch can start here.
+export const insertJunction = (game, link, share) =>
+  insertNode(game, link, share, false);
 
 function span(game, a, b) {
   const start = game.sites[a],

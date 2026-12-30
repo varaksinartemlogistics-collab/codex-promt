@@ -30,13 +30,18 @@ function legs(game, line) {
     });
     start = end;
   }
-  const route = { forward, backward };
+  const route = { forward, backward, path: line.path, length: line.length };
   routes.set(line, route);
   return route;
 }
 
 function leg(game, line, position) {
-  const route = routes.get(line) ?? legs(game, line);
+  // A node cut into the road gives the line a new path in place.
+  const cached = routes.get(line);
+  const route =
+    cached?.path === line.path && cached.length === line.length
+      ? cached
+      : legs(game, line);
   const path = line.returning ? route.backward : route.forward;
   for (const part of path) if (position < part.end) return part;
   return path.at(-1);
@@ -45,6 +50,11 @@ function leg(game, line, position) {
 function progress(line, distance) {
   const position = center(line, distance);
   return line.returning ? line.length - position : position;
+}
+
+// The site after the end of this leg, undefined at the last stop.
+function onwards(line, lane) {
+  return line.path[line.path.indexOf(lane.to) + (line.returning ? -1 : 1)];
 }
 
 function diverges(game, line, lane, target) {
@@ -106,9 +116,15 @@ export function holdRoad(game, line, proposedDistance, departing = false) {
       toJunction + position - target.start < separation
     )
       return true;
+    // Oncoming vehicles passing through a node keep their lanes: each leaves
+    // by the road the other came in on, so they never merge.
+    const passing =
+      onwards(line, lane) === target.from &&
+      onwards(other, target) === lane.from;
     if (
       target.to === lane.to &&
       lane.from !== target.from &&
+      !passing &&
       !signalBlocked(
         game,
         other,
