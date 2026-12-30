@@ -175,6 +175,21 @@ function grant(game, holders, { section, rest }) {
   return safe(game, [...holders, next]);
 }
 
+// Ticks an older train at a terminal waits before newer ones stop entering
+// track it needs. Without it trains on other routes could keep its way unsafe
+// forever, one after another. Game value, not from the design document.
+export let patience = 600;
+export const setPatience = (ticks) => (patience = ticks);
+
+// Does any part of one route take what another one needs?
+function interferes(game, first, second) {
+  return first.some((a) =>
+    second.some(
+      (b) => overlap(game, a.path, b.path) || (!!a.slot && a.slot === b.slot),
+    ),
+  );
+}
+
 // A train queued at a terminal holds nothing.
 const atTerminal = (game, line) =>
   !!line.wait || sidingWait(game, line) === undefined;
@@ -215,6 +230,18 @@ export function requestTrack(game, line) {
     const waiting = atTerminal(game, other);
     if (waiting && !starting) continue;
     const claim = wanted(game, other);
+    // Between two terminals the one waiting too long goes first, as long as
+    // the newer train would use any of its way.
+    if (
+      waiting &&
+      game.tick - other.queuedAt >= patience &&
+      interferes(
+        game,
+        [want.section, ...want.rest],
+        [claim.section, ...claim.rest],
+      )
+    )
+      return false;
     const rival =
       overlap(game, claim.section.path, want.section.path) ||
       (!!want.section.slot && claim.section.slot === want.section.slot);
