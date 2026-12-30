@@ -11,9 +11,47 @@ test("the payback study measures every chain", () => {
   }
 });
 
-test("a second truck on a city leg carries less per trip", () => {
+// Chains: [0] one truck on the Zarechye leg, [2] two trucks there.
+const city = (r) => +r.loads.split(" / ")[1];
+
+test("a small city still takes little: a second truck carries less and loses", () => {
   const [one, two] = [chains[0], chains[2]].map((c) => measure(c, 120));
-  const city = (r) => +r.loads.split(" / ")[1];
   assert.ok(city(two) < city(one));
   assert.ok(two.perDay < one.perDay);
+});
+
+test("a big city repays a second truck on the city leg", () => {
+  const [one, two] = [chains[0], chains[2]].map((c) =>
+    measure(c, 120, 0, 10000),
+  );
+  assert.ok(two.perDay > one.perDay * 1.3, `${two.perDay} vs ${one.perDay}`);
+  assert.ok(city(two) > 7, "the second truck leaves nearly full");
+  assert.ok(two.toTowns > one.toTowns * 1.5);
+  // Overbuying still does not pay: a fleet of six earns less than two trucks.
+  const six = measure(chains[3], 120, 0, 10000);
+  assert.ok(six.perDay < two.perDay);
+});
+
+test("a big city makes a train to the mill pay back", () => {
+  const start = measure(chains[8], 120);
+  const big = measure(chains[8], 120, 0, 10000);
+  assert.ok(
+    big.payback < start.payback / 2,
+    `${big.payback} vs ${start.payback}`,
+  );
+  assert.ok(big.payback < 100);
+});
+
+test("good chains on the map as it is do not pay back faster", () => {
+  // Measured before the change over a year: 35 days for brick to Zarechye,
+  // 33 for brick to three cities, 41 for flour by truck.
+  const days = [
+    [chains[0], 33, 38],
+    [chains[7], 31, 36],
+    [chains[9], 39, 44],
+  ];
+  for (const [chain, low, high] of days) {
+    const { payback } = measure(chain, 365);
+    assert.ok(payback >= low && payback <= high, `${chain[0]}: ${payback}`);
+  }
 });
