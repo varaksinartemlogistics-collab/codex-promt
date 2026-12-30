@@ -1,0 +1,68 @@
+// A second track on a stretch of railway. The only thing stored is the flag
+// `double: true` on the link. Trains of opposite directions then use separate
+// tracks of a fully double section (see blocks.js); trains of one direction
+// still share one block.
+
+// Game value, not from the design document.
+export const doubleTrackCost = 400_000;
+
+// A missing flag means a single track; anything but `true` on railway is
+// a damaged save.
+export const validDouble = (link) =>
+  link.double === undefined || (link.double === true && link.mode === "rail");
+
+export const isDouble = (link) => link?.double === true;
+
+export function railLink(game, a, b) {
+  return game.links.find(
+    (l) =>
+      l.mode === "rail" &&
+      ((l.a === a && l.b === b) || (l.a === b && l.b === a)),
+  );
+}
+
+// Is every link of the path double? A single track anywhere breaks it.
+export function doublePath(game, path) {
+  if (path.length < 2 || !game.links.some(isDouble)) return false;
+  for (let i = 1; i < path.length; i++)
+    if (!isDouble(railLink(game, path[i - 1], path[i]))) return false;
+  return true;
+}
+
+// Why a second track cannot be built on this link, or undefined.
+export function doubleProblem(game, link) {
+  if (!game.links.includes(link)) return "Участок больше не существует";
+  if (link.mode !== "rail")
+    return "Второй путь строится только на железной дороге";
+  if (isDouble(link)) return "Участок уже двухпутный";
+  if (game.balance < doubleTrackCost) return "Недостаточно средств";
+}
+
+// Sideways shift of a train's point on a double link. The tracks of a link are
+// the drawn one (trains from A to B) and the second one on the left of that
+// direction, where trains from B to A run. `s` is the distance from the start
+// of the route in the direction of the route's own path (A to B).
+export const gauge = 1.9,
+  taper = 2;
+export function doubleShift(game, line, s, point, lengths) {
+  if (!line.returning || line.mode !== "rail") return point;
+  let from = 0;
+  for (let i = 1; i < line.path.length; i++) {
+    const size = lengths[i - 1];
+    if (s <= from + size || i === line.path.length - 1) {
+      const link = railLink(game, line.path[i - 1], line.path[i]);
+      if (!isDouble(link)) return point;
+      const k = Math.max(
+        0,
+        Math.min(1, Math.min(s - from, from + size - s) / taper),
+      );
+      return {
+        ...point,
+        x: point.x + gauge * k * point.dz,
+        z: point.z - gauge * k * point.dx,
+      };
+    }
+    from += size;
+  }
+  return point;
+}
