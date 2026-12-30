@@ -1,3 +1,5 @@
+import { awaitsPlatform, platformStatus } from "./platforms";
+import { originIndex } from "./terminals";
 import { offer } from "./market-panel.js";
 import {
   batchOnLine,
@@ -395,6 +397,11 @@ export function company({
   }
   // Where a queued train stands: at its terminal or out at a passing siding.
   function waiting(game, l) {
+    if (awaitsPlatform(l)) {
+      const at = originIndex(l);
+      const { busy, total } = platformStatus(game, at);
+      if (busy >= total) return "Ждёт платформу · " + name(at);
+    }
     if (l.queuedAt == null) return "";
     const siding = sidingWait(game, l);
     return siding === undefined
@@ -462,7 +469,7 @@ export function company({
               ? " · Прогноз: " + offer(g, l, markets)
               : "");
         $("#line" + l.id).textContent =
-          `${waiting(g, l) || transferStatus(l) || (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || (l.wait === 1 && held(g, l) ? "Ждёт по расписанию" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}${contract}`;
+          `${waiting(g, l) || transferStatus(l) || (l.loadingSince != null && g.tick - l.loadingSince < l.loadingLimit ? "Ждёт загрузки" : "") || (l.wait === 1 && held(g, l) ? "Ждёт по расписанию" : "") || roadDelay(g, l) || (l.wait ? "Остановка" : l.returning ? "Обратно" : "В пути")}${l.platform ? " · платформа " + l.platform : ""} · ${l.load}/${l.capacity} · ${l.trips} рейс. · ${money(l.profit)}${contract}`;
       }
     });
     for (const line of g.lines) {

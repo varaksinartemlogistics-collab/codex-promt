@@ -7,6 +7,7 @@
 import { segment, length } from "./alignment.js";
 import { distanceAt, trainLength } from "./crossings.js";
 import { isJunction, isSiding } from "./junctions.js";
+import { awaitsPlatform } from "./platforms.js";
 
 const epsilon = 1e-6;
 
@@ -209,6 +210,8 @@ export function requestTrack(game, line) {
       (other.queuedAt === line.queuedAt && other.id > line.id)
     )
       continue;
+    // Outside the station it claims nothing until it gets a platform.
+    if (awaitsPlatform(other)) continue;
     const waiting = atTerminal(game, other);
     if (waiting && !starting) continue;
     const claim = wanted(game, other);

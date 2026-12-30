@@ -1,6 +1,7 @@
 // Departure intervals. A route is every vehicle with the same mode, path and
 // transfer. Only each vehicle's own departures are stored; the rest is derived.
 import { terminalInterval } from "./terminals.js";
+import { platforms } from "./platforms.js";
 
 export const dwell = 10;
 export const day = 100;
@@ -49,6 +50,8 @@ export function held(game, line) {
     // Turns go round: a vehicle ready here that left longer ago goes first,
     // otherwise the lowest number could take every departure.
     if (other === line || other.wait !== 1) return false;
+    // Without a platform it is not ready yet.
+    if (other.mode === "rail" && other.platform === undefined) return false;
     if (other.returning !== line.returning) return false;
     const theirs = other[key] ?? -1;
     return theirs < own || (theirs === own && other.id < line.id);
@@ -105,6 +108,8 @@ export function timetable(game) {
       count / cycle,
       target ? 1 / target : Infinity,
       1 / terminalInterval(game.sites[line.a], line.mode),
+      // A platform holds one train for the whole stop.
+      line.mode === "rail" ? platforms(game.sites[line.a]) / dwell : Infinity,
     );
     return {
       fleet,

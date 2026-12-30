@@ -16,6 +16,14 @@ import {
   terminalUpgradeCost,
 } from "./terminals.js";
 import {
+  leavePlatform,
+  maxPlatforms,
+  platformCost,
+  platforms,
+  takePlatform,
+  validPlatforms,
+} from "./platforms.js";
+import {
   isJunction,
   isSiding,
   maxJunctions,
@@ -199,6 +207,21 @@ export function upgradeTerminal(game, index) {
   requireState(game.balance >= terminalUpgradeCost, "Недостаточно средств");
   site.terminalLevel = 1;
   book(game, "Модернизация терминала", -terminalUpgradeCost);
+}
+
+export function addPlatform(game, index) {
+  const site = game.sites[index];
+  requireState(site && !isJunction(site), "Станция не найдена");
+  requireState(
+    game.links.some(
+      ({ a, b, mode }) => mode === "rail" && (a === index || b === index),
+    ),
+    "Сначала проложите железную дорогу",
+  );
+  requireState(platforms(site) < maxPlatforms, "Больше платформ не помещается");
+  requireState(game.balance >= platformCost, "Недостаточно средств");
+  site.platforms = platforms(site) + 1;
+  book(game, "Строительство платформы", -platformCost);
 }
 
 export function upgradeWarehouse(game, index) {
@@ -504,6 +527,7 @@ function purchase(game, spec) {
   };
   const interval = game.lines.find((item) => sameRoute(item, line))?.interval;
   if (interval) line.interval = interval;
+  if (line.mode === "rail") line.arrivedAt = game.tick;
   game.lines.push(line);
   book(game, "Покупка транспорта №" + line.id, -cost);
   return line;
@@ -614,6 +638,11 @@ function depart(game, line) {
   if (carries && !load) {
     delete line.queuedAt;
     line.wait = dwell;
+    // Step aside, so that a train with nothing to load cannot block the station.
+    if (line.mode === "rail") {
+      delete line.platform;
+      line.arrivedAt = game.tick;
+    }
     return;
   }
   if (held(game, line)) {
@@ -634,6 +663,7 @@ function depart(game, line) {
     return;
   }
   delete line.loadingSince;
+  leavePlatform(line);
   if (order !== undefined && !line.via) line.order = order;
   line.load = load;
   if (line.passenger) origin.waiting[dest] -= load;
@@ -698,6 +728,7 @@ function arrive(game, line) {
   if (line.selling) return sell(game, line.id);
   line.returning = !line.returning;
   line.wait = dwell;
+  if (line.mode === "rail") line.arrivedAt = game.tick;
 }
 
 export function roadDelay(game, line, next = nextDistance(line)) {
@@ -719,7 +750,7 @@ export function step(game) {
   produce(game);
   for (const line of [...game.lines]) {
     if (line.wait) {
-      if (--line.wait === 0) depart(game, line);
+      if (takePlatform(game, line) && --line.wait === 0) depart(game, line);
       continue;
     }
     const next = nextDistance(line);
@@ -760,6 +791,12 @@ export function validate(game) {
     if (i >= expected.length) return;
     const base = expected[i];
     requireState(s.terminalLevel === undefined || s.terminalLevel === 1);
+    requireState(
+      s.platforms === undefined ||
+        (Number.isInteger(s.platforms) &&
+          s.platforms > 1 &&
+          s.platforms <= maxPlatforms),
+    );
     if (s.lastDispatch !== undefined)
       requireState(
         s.lastDispatch &&
@@ -854,6 +891,7 @@ export function validate(game) {
     requireState(validSchedule(game, l));
     if (l.selling) requireState(l.load > 0);
   }
+  requireState(validPlatforms(game), "Повреждены платформы");
   requireState(validCargo(game, accepts), "Повреждены партии грузов");
   game.sites.forEach((s, i) => {
     if (isSiding(s)) requireState(validSiding(game, i));
