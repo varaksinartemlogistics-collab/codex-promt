@@ -166,6 +166,45 @@ try {
     .waitFor({ state: "attached" });
   await click("#pause");
   await page.screenshot({ path: "artifacts/rail.png" });
+  await click("#files");
+  await page.locator("#seed").fill("1950");
+  await click("#start");
+  await page.getByText("Карта №1950 открыта", { exact: true }).waitFor();
+  await click("#road");
+  await click('[data-site="1"]');
+  await click("#place-node");
+  await page.mouse.click(354, 409);
+  await page.locator('[data-site="9"]').waitFor();
+  await click("#confirm");
+  await click('[data-site="2"]');
+  await click("#confirm");
+  await click("#new");
+  await click('[data-site="1"]');
+  await click('[data-site="2"]');
+  await click("#confirm");
+  await click("#fleet");
+  assert.match(
+    await page.locator("#panel section").first().textContent(),
+    /Узел 1/,
+  );
+  await page.screenshot({ path: "artifacts/junction.png" });
+  await page.locator('[data-loading="1"]').selectOption("50");
+  await click('[data-duplicate="1"]');
+  assert.equal(await page.locator('[data-loading="2"]').inputValue(), "50");
+  await page.screenshot({ path: "artifacts/loading.png" });
+  await click("#files");
+  await click("#save1");
+  await page.locator("#load1").waitFor();
+  await click("#load1");
+  await page.locator("#panel").waitFor({ state: "hidden" });
+  await page.reload();
+  await page.locator('[data-site="9"]').waitFor();
+  await click("#fleet");
+  assert.match(
+    await page.locator("#panel section").first().textContent(),
+    /Узел 1/,
+  );
+  assert.equal(await page.locator('[data-loading="2"]').inputValue(), "50");
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));

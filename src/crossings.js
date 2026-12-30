@@ -28,8 +28,10 @@ function measure(game, link) {
 function station(edge, x, z) {
   const { points } = edge;
   return (
-    Math.hypot(x - points[0].x, z - points[0].z) <= 6 ||
-    Math.hypot(x - points.at(-1).x, z - points.at(-1).z) <= 6
+    (points[0].type !== "junction" &&
+      Math.hypot(x - points[0].x, z - points[0].z) <= 6) ||
+    (points.at(-1).type !== "junction" &&
+      Math.hypot(x - points.at(-1).x, z - points.at(-1).z) <= 6)
   );
 }
 

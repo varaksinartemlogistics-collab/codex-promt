@@ -81,7 +81,7 @@ export function view(canvas) {
     drag = e;
   };
   addEventListener("keydown", (e) => {
-    if (e.target.tagName !== "INPUT") keys.add(e.code);
+    if (!e.target.matches("input, select, textarea")) keys.add(e.code);
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
   addEventListener("blur", () => keys.clear());
