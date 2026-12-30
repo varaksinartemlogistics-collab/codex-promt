@@ -25,6 +25,19 @@ import {
 } from "./platforms.js";
 import { depotCost, shunt, validDepots } from "./depots.js";
 import {
+  applyOrder,
+  baseWagons,
+  extensionCost,
+  fitsLong,
+  maxWagons,
+  orderedWagons,
+  validConsists,
+  wagonCost,
+  wagonLoad,
+  wagonResale,
+  wagons,
+} from "./consist.js";
+import {
   isJunction,
   isSiding,
   maxJunctions,
@@ -239,6 +252,45 @@ export function buildDepot(game, index) {
   requireState(game.balance >= depotCost, "Недостаточно средств");
   site.depot = true;
   book(game, "Строительство депо", -depotCost);
+}
+
+export function extendPlatforms(game, index) {
+  const site = game.sites[index];
+  requireState(site && !isJunction(site), "Станция не найдена");
+  requireState(
+    game.links.some(
+      ({ a, b, mode }) => mode === "rail" && (a === index || b === index),
+    ),
+    "Сначала проложите железную дорогу",
+  );
+  requireState(!site.longPlatforms, "Платформы уже длинные");
+  requireState(game.balance >= extensionCost, "Недостаточно средств");
+  site.longPlatforms = true;
+  book(game, "Расширение платформ", -extensionCost);
+}
+
+// Wagons are paid for, or refunded, when ordered. A train standing at a
+// terminal or in a depot changes at once, one on the line at its next terminal.
+export function orderWagons(game, id, count) {
+  const line = game.lines.find((item) => item.id === id && !item.selling);
+  requireState(line, "Линия недоступна");
+  requireState(line.mode === "rail", "Вагоны бывают только у поездов");
+  requireState(
+    Number.isInteger(count) && count >= baseWagons && count <= maxWagons,
+    "Недопустимое число вагонов",
+  );
+  const added = count - orderedWagons(line);
+  requireState(added, "Такой состав уже заказан");
+  requireState(
+    added < 0 || fitsLong(game, line),
+    "Нужны длинные платформы на обеих конечных",
+  );
+  requireState(game.balance >= added * wagonCost, "Недостаточно средств");
+  if (added > 0) book(game, "Покупка вагонов №" + id, -added * wagonCost);
+  else book(game, "Продажа вагонов №" + id, wagonResale(-added));
+  if (count === wagons(line)) delete line.wagonsNext;
+  else line.wagonsNext = count;
+  if (line.wait) applyOrder(line);
 }
 
 export function upgradeWarehouse(game, index) {
@@ -573,12 +625,12 @@ export function sell(game, id) {
     return;
   }
   game.lines.splice(game.lines.indexOf(line), 1);
-  book(
-    game,
-    "Продажа транспорта №" + id,
-    price(line.mode, line.passenger) * 0.6,
-  );
+  book(game, "Продажа транспорта №" + id, resale(line));
 }
+
+export const resale = (line) =>
+  price(line.mode, line.passenger) * 0.6 +
+  wagonResale(orderedWagons(line) - baseWagons);
 
 function produce(game) {
   game.sites.forEach((site, i) => {
@@ -627,7 +679,10 @@ export function warehouseStatus(game, index) {
 export { sharedTrack } from "./blocks.js";
 
 export function legCost(line) {
-  return Math.ceil(line.length * (line.mode === "road" ? 85 : 185));
+  const extra = wagons(line) - baseWagons;
+  return Math.ceil(
+    line.length * (line.mode === "road" ? 85 : 185) * (1 + extra / 5),
+  );
 }
 
 function depart(game, line) {
@@ -761,6 +816,7 @@ function arrive(game, line) {
   line.returning = !line.returning;
   line.wait = dwell;
   if (line.mode === "rail") line.arrivedAt = game.tick;
+  applyOrder(line);
 }
 
 export function roadDelay(game, line, next = nextDistance(line)) {
@@ -886,6 +942,7 @@ export function validate(game) {
           .every((to, j) => connected(game, l.path[j], to, l.mode)),
     );
     const spec = service(game, l.a, l.b, l.mode, l.path, l.via);
+    if (l.mode === "rail") spec.capacity = wagons(l) * wagonLoad(spec);
     for (const key of ["length", "capacity", "passenger", "cargo"])
       requireState(spec[key] === l[key]);
     requireState(
@@ -926,6 +983,7 @@ export function validate(game) {
   }
   requireState(validPlatforms(game), "Повреждены платформы");
   requireState(validDepots(game), "Повреждено депо");
+  requireState(validConsists(game), "Повреждены составы");
   requireState(validCargo(game, accepts), "Повреждены партии грузов");
   game.sites.forEach((s, i) => {
     if (isSiding(s)) requireState(validSiding(game, i));

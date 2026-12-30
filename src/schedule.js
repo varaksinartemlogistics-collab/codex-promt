@@ -26,8 +26,11 @@ export function sameRoute(a, b) {
 export const roundTrip = (line) =>
   2 * (Math.ceil(line.length / speed(line.mode)) + dwell);
 
-const working = (fleet) =>
-  fleet.filter((line) => !line.selling && line.depot !== "parked").length;
+const running = (line) => !line.selling && line.depot !== "parked";
+const working = (fleet) => fleet.filter(running).length;
+
+const seats = (fleet) =>
+  fleet.filter(running).reduce((sum, line) => sum + line.capacity, 0);
 
 export function targetInterval(game, line) {
   if (line.interval !== "even") return line.interval ?? 0;
@@ -139,7 +142,8 @@ export function timetable(game) {
         ? Math.round(measured.reduce((a, b) => a + b) / measured.length)
         : undefined,
       headway: latest?.headway,
-      capacity: Math.floor(line.capacity * rate * day),
+      // Trains of one route may differ in length, so take the average one.
+      capacity: Math.floor((seats(fleet) / Math.max(1, count)) * rate * day),
       needed:
         typeof line.interval === "number"
           ? Math.ceil(cycle / line.interval)
