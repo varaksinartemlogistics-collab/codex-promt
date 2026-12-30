@@ -2,16 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   addPlatform,
+  addVehicle,
   build,
   buy,
   newGame,
   setLoadingLimit,
+  setPlatform,
   step,
   validate,
 } from "../src/sim.js";
 import { decode, encode } from "../src/storage.js";
 import { platformCost, platformStatus } from "../src/platforms.js";
 import { terminalStatus } from "../src/terminals.js";
+import { timetable } from "../src/schedule.js";
 
 function hub() {
   const g = newGame(1950);
@@ -96,4 +99,100 @@ test("a train with nothing to load gives its platform to the feeder", () => {
   setLoadingLimit(g, onward.id, 100);
   run(g, 3000, () => validate(g));
   assert.ok(feeder.trips > 1 && onward.trips > 1);
+});
+
+test("a route waits for its own platform while another one is free", () => {
+  const { g, a, b } = hub();
+  addPlatform(g, 0);
+  setPlatform(g, a.id, 0, 2);
+  setPlatform(g, b.id, 0, 2);
+  step(g);
+  assert.deepEqual([a.platform, b.platform], [2, undefined]);
+  assert.deepEqual(platformStatus(g, 0), { total: 2, busy: 1, waiting: 1 });
+  const copy = decode(encode(g));
+  let stood = 0;
+  const watch = () => {
+    for (const line of g.lines)
+      if (!line.returning && line.platform) {
+        assert.equal(line.platform, 2);
+        stood++;
+      }
+    validate(g);
+  };
+  run(g, 3000, watch);
+  run(copy, 3000);
+  assert.deepEqual(copy, g);
+  assert.ok(stood && a.trips > 1 && b.trips > 1);
+});
+
+test("a train waiting for a busy platform lets the next one use a free one", () => {
+  const { g, a, b } = hub();
+  const second = addVehicle(g, a.id);
+  addPlatform(g, 0);
+  setPlatform(g, a.id, 0, 1);
+  a.arrivedAt = 0;
+  second.arrivedAt = 0;
+  step(g);
+  assert.deepEqual(
+    [a.platform, b.platform, second.platform],
+    [1, 2, undefined],
+  );
+});
+
+test("an unassigned train leaves the assigned platform free if it can", () => {
+  const { g, a, b } = hub();
+  addPlatform(g, 0);
+  setPlatform(g, b.id, 0, 1);
+  step(g);
+  assert.deepEqual([a.platform, b.platform], [2, 1]);
+});
+
+test("an earlier unassigned train keeps one platform for itself", () => {
+  const { g, a, b } = hub();
+  addPlatform(g, 0);
+  setPlatform(g, b.id, 0, 1);
+  a.arrivedAt = 0;
+  b.arrivedAt = 0;
+  step(g);
+  assert.deepEqual([a.platform, b.platform], [2, 1]);
+});
+
+test("an assignment belongs to the route and can be cleared", () => {
+  const { g, a, b } = hub();
+  addPlatform(g, 0);
+  addPlatform(g, 3);
+  setPlatform(g, a.id, 0, 2);
+  setPlatform(g, a.id, 3, 1);
+  const second = addVehicle(g, a.id);
+  assert.deepEqual(second.berths, { 0: 2, 3: 1 });
+  assert.notEqual(second.berths, a.berths);
+  assert.equal(b.berths, undefined);
+  setPlatform(g, second.id, 0, 0);
+  assert.deepEqual([a.berths, second.berths], [{ 3: 1 }, { 3: 1 }]);
+  setPlatform(g, a.id, 3, 0);
+  assert.ok(!("berths" in a) && !("berths" in second));
+});
+
+test("an assigned platform caps what the schedule panel promises", () => {
+  const { g, a } = hub();
+  addPlatform(g, 0);
+  // A fleet large enough for the terminal to be the limit.
+  for (let id = 100; id < 130; id++) g.lines.push({ ...a, id });
+  const [free] = timetable(g);
+  for (const line of g.lines.filter((line) => line.b === a.b))
+    line.berths = { 0: 1 };
+  const [bound] = timetable(g);
+  assert.ok(bound.capacity < free.capacity);
+});
+
+test("a platform that does not exist is refused and never loaded", () => {
+  const { g, a } = hub();
+  const saved = encode(g);
+  assert.throws(() => setPlatform(g, a.id, 0, 2), /платформы нет/);
+  assert.throws(() => setPlatform(g, a.id, 6, 1), /не ходит/);
+  assert.equal(encode(g), saved);
+  for (const berths of [{ 0: 2 }, { 6: 1 }, {}, [1], null]) {
+    a.berths = berths;
+    assert.throws(() => validate(g), /платформ/);
+  }
 });

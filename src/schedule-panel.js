@@ -1,4 +1,5 @@
-import { setSchedule, setTitle } from "./sim.js";
+import { setPlatform, setSchedule, setTitle } from "./sim.js";
+import { assignedPlatform, platforms } from "./platforms.js";
 import { intervals, timetable, titleLimit } from "./schedule.js";
 import { $ } from "./ui.js";
 
@@ -40,12 +41,29 @@ function summary(row) {
 export function schedulePanel(root, game, toast) {
   let shown;
   const name = (i) => game.sites[i].name;
+  // Nothing to choose at a station with a single platform.
+  const berths = (line) => {
+    if (line.mode !== "rail") return "";
+    return [line.a, line.b]
+      .filter((index) => platforms(game.sites[index]) > 1)
+      .map((index) => {
+        const own = assignedPlatform(line, index) ?? 0;
+        const options = Array.from(
+          { length: platforms(game.sites[index]) + 1 },
+          (_, n) =>
+            `<option value="${n}" ${n === own ? "selected" : ""}>${n || "Любая свободная"}</option>`,
+        ).join("");
+        return `<label>Платформа · ${name(index)} <select data-berth="${line.id}" data-station="${index}">${options}</select></label>`;
+      })
+      .join("");
+  };
   const render = () => {
     const rows = timetable(game);
     const key = rows
       .map(({ fleet, line }) => [
         line.interval,
         line.title,
+        berths(line),
         ...fleet.map((l) => l.id),
       ])
       .join(";");
@@ -63,6 +81,7 @@ export function schedulePanel(root, game, toast) {
             return `<article class="batch"><b>${name(line.a)} → ${name(line.b)} · ${line.cargo} · ${line.mode === "road" ? "Авто" : "Поезд"}</b>
               <label>Название <input data-title="${line.id}" maxlength="${titleLimit}" placeholder="Без названия" aria-label="Название линии ${name(line.a)} → ${name(line.b)}"></label>
               <label>Отправление <select aria-label="Интервал линии ${name(line.a)} → ${name(line.b)}" data-interval="${line.id}">${options}</select></label>
+              ${berths(line)}
               <p id="route${line.id}"></p></article>`;
           })
           .join("") || "<p>Линий пока нет.</p>";
@@ -77,6 +96,20 @@ export function schedulePanel(root, game, toast) {
           }
         };
       }
+      for (const select of root.querySelectorAll("[data-berth]"))
+        select.onchange = () => {
+          try {
+            setPlatform(
+              game,
+              Number(select.dataset.berth),
+              Number(select.dataset.station),
+              Number(select.value),
+            );
+            render();
+          } catch (error) {
+            toast(error.message);
+          }
+        };
       for (const select of root.querySelectorAll("[data-interval]"))
         select.onchange = () => {
           const { value } = select;
