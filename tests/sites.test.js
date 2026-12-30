@@ -102,3 +102,25 @@ test("dense hub rebuild is independent of link order and preserves all clock tow
     backward.children.map((m) => m.instanceMatrix.array),
   );
 });
+
+test("each storage expansion adds a warehouse while keeping approaches clear", () => {
+  for (const type of ["quarry", "brick", "farm", "mill", "forest", "sawmill"]) {
+    const sites = [
+      { type, x: 0, z: 0 },
+      { type: "junction", x: 23, z: 8 },
+    ];
+    const link = { a: 0, b: 1, mode: "road", bend: 0.14 };
+    const draw = () => createSites(new T.Scene(), sites, 42, [link]);
+    const original = buildings(draw());
+    for (const level of [0, 1, 2]) {
+      sites[0].warehouseLevel = level;
+      const group = draw();
+      if (!level) assert.deepEqual(buildings(group), original);
+      const annexes = buildings(group).filter(
+        (part) => part.color === 0x437480,
+      );
+      assert.equal(annexes.length, level, type);
+      assertClear(group, sites, link);
+    }
+  }
+});

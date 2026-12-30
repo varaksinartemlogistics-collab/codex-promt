@@ -36,6 +36,12 @@ try {
   await page.locator("#close").click();
   await page.locator("#mini").click();
   await page.locator("#home").click();
+  await page.locator('[data-site="0"]').click();
+  assert.match(await page.locator("#terminal-status").textContent(), /317 мин/);
+  await page.locator("#upgrade-terminal").click();
+  assert.match(await page.locator("#terminal-status").textContent(), /144 мин/);
+  await page.screenshot({ path: "artifacts/terminal.png" });
+  await page.locator("#close").click();
   await page.locator("#rail").click();
   await page.locator('[data-site="1"]').click();
   await page.locator('[data-site="2"]').click();

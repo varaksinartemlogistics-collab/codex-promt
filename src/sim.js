@@ -1,3 +1,8 @@
+import {
+  originIndex,
+  terminalDelay,
+  terminalUpgradeCost,
+} from "./terminals.js";
 import { isJunction, maxJunctions, validJunction } from "./junctions.js";
 import { blocked } from "./crossings.js";
 import { holdRoad } from "./headway.js";
@@ -88,6 +93,19 @@ function book(game, label, amount, line) {
   game.ledger.push({ tick: game.tick, label, amount });
   compact(game);
   if (line) line.profit += amount;
+}
+
+export function upgradeTerminal(game, index) {
+  const site = game.sites[index];
+  requireState(site && !isJunction(site), "Терминал не найден");
+  requireState(!site.terminalLevel, "Терминал уже улучшен");
+  requireState(
+    game.links.some(({ a, b }) => a === index || b === index),
+    "Сначала проложите подъездной участок",
+  );
+  requireState(game.balance >= terminalUpgradeCost, "Недостаточно средств");
+  site.terminalLevel = 1;
+  book(game, "Модернизация терминала", -terminalUpgradeCost);
 }
 
 function span(game, a, b) {
@@ -380,7 +398,7 @@ function requestTrack(game, line) {
   return true;
 }
 function depart(game, line) {
-  const origin = game.sites[line.returning ? line.b : line.a];
+  const origin = game.sites[originIndex(line)];
   const dest = line.returning ? line.a : line.b;
   const receiver = game.sites[dest];
   const carries = line.passenger || !line.returning;
@@ -407,6 +425,10 @@ function depart(game, line) {
     line.wait = dwell;
     return;
   }
+  if (terminalDelay(game, origin, line.mode)) {
+    line.wait = 1;
+    return;
+  }
   if (line.mode === "road" && holdRoad(game, line, line.distance, true)) {
     line.wait = 1;
     return;
@@ -416,6 +438,7 @@ function depart(game, line) {
   line.load = load;
   if (line.passenger) origin.waiting[dest] -= load;
   origin.stock -= line.load;
+  (origin.lastDispatch ??= {})[line.mode] = game.tick;
   book(
     game,
     "Рейс №" + line.id,
@@ -501,6 +524,17 @@ export function validate(game) {
   game.sites.forEach((s, i) => {
     if (i >= expected.length) return;
     const base = expected[i];
+    requireState(s.terminalLevel === undefined || s.terminalLevel === 1);
+    if (s.lastDispatch !== undefined)
+      requireState(
+        s.lastDispatch &&
+          !Array.isArray(s.lastDispatch) &&
+          typeof s.lastDispatch === "object" &&
+          Object.entries(s.lastDispatch).every(
+            ([mode, tick]) =>
+              (mode === "road" || mode === "rail") && count(tick, game.tick),
+          ),
+      );
     for (const key of ["name", "x", "z", "type"])
       requireState(s?.[key] === base[key]);
     requireState(

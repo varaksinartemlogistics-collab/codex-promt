@@ -1,3 +1,4 @@
+import { terminalPanel } from "./terminal-panel";
 import "./style.css";
 import { navigation } from "./navigation";
 import { report } from "./finance";
@@ -117,7 +118,7 @@ $("#layers").onclick = () => ($("#labels").hidden = !$("#labels").hidden);
 $("#menu").onclick = () =>
   openPanel(
     "Управление",
-    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p><small>TRANSPORT EMPIRE · 0.3.0-alpha.1</small>",
+    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p><small>TRANSPORT EMPIRE · 0.3.0-alpha.2</small>",
   );
 $("#funds").onclick = () => {
   openPanel("Финансы", '<div id="statement"></div>');
@@ -164,11 +165,20 @@ function inspect(i) {
   }
   openPanel(
     s.name,
-    '<div id="info"></div><button id="focus" class="primary">Показать крупнее</button>',
+    '<div id="info"></div><section id="terminal"></section><button id="focus" class="primary">Показать крупнее</button>',
   );
-  refresh = () =>
-    ($("#info").innerHTML =
-      `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${goods[i]} · ${s.stock}</p>`);
+  const updateTerminal = terminalPanel(
+    g,
+    i,
+    () => inspect(i),
+    (m) => business.toast(m),
+  );
+  let lastInfo;
+  refresh = () => {
+    const info = `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${goods[i]} · ${s.stock}</p>`;
+    if (lastInfo !== info) $("#info").innerHTML = lastInfo = info;
+    updateTerminal();
+  };
   refresh();
   $("#focus").onclick = () => {
     business.stop();

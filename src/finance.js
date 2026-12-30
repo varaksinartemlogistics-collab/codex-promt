@@ -18,7 +18,9 @@ function add(totals, { tick, label, amount }) {
   const index = month(tick);
   const row = (totals[index] ??= { income: 0, expenses: 0, assets: 0 });
   if (label.startsWith("Рейс")) row.expenses -= amount;
-  else if (/^(Продажа|Покупка|Строительство|Перестройка)/.test(label))
+  else if (
+    /^(Продажа|Покупка|Строительство|Перестройка|Модернизация)/.test(label)
+  )
     row.assets += amount;
   else row.income += amount;
 }

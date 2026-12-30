@@ -305,6 +305,17 @@ export function createSites(scene, sites, seed, links = []) {
     });
   }
 
+  function warehouse(side) {
+    lot(BUILDING, () => {
+      local(side * 1.25, 4.35, 0, () => {
+        shed(0, 0, 0, 1.96, 1.42, 1.32, 0x437480);
+        // High-visibility canopy and raised loading dock at the two doors.
+        block(saffron, 0, 1.21, 0.83, 2.04, 0.11, 0.45);
+        block(zinc, 0, 0.13, 0.83, 2.04, 0.14, 0.45);
+      });
+    });
+  }
+
   function haul(x, z, angle, color) {
     lot(PROP, () => {
       local(x, z, angle, () => {
@@ -519,7 +530,7 @@ export function createSites(scene, sites, seed, links = []) {
     haul(2.41, 2.81, 0.32, saw ? saffron : red);
   }
 
-  for (const [index, { x, z, type }] of sites.entries()) {
+  for (const [index, { x, z, type, warehouseLevel = 0 }] of sites.entries()) {
     if (type === "junction") continue;
     lots = [];
     origin = new THREE.Matrix4().makeTranslation(x, 0, z);
@@ -539,6 +550,8 @@ export function createSites(scene, sites, seed, links = []) {
       if (type === "farm") farm();
       if (type === "mill") mill();
       if (type === "forest" || type === "sawmill") lumber(type === "sawmill");
+      if (warehouseLevel >= 1) warehouse(1);
+      if (warehouseLevel >= 2) warehouse(-1);
     }
     pack(sites[index], approaches(sites, links, index), lots, batches);
   }
