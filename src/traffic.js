@@ -1,3 +1,4 @@
+import { inDepot } from "./terminals.js";
 import { itinerary } from "./alignment.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -225,7 +226,8 @@ export function createTraffic(scene, game) {
         // Waiting trains are held in the station until the route is clear,
         // but stand in the open at a passing siding.
         car.visible =
-          line.queuedAt == null || sidingWait(game, line) !== undefined;
+          !inDepot(line) &&
+          (line.queuedAt == null || sidingWait(game, line) !== undefined);
         if (line.mode === "road" && line.wait) {
           const stop = line.returning ? line.b : line.a;
           car.visible =

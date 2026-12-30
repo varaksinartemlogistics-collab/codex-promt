@@ -26,7 +26,8 @@ export function sameRoute(a, b) {
 export const roundTrip = (line) =>
   2 * (Math.ceil(line.length / speed(line.mode)) + dwell);
 
-const working = (fleet) => fleet.filter((line) => !line.selling).length;
+const working = (fleet) =>
+  fleet.filter((line) => !line.selling && line.depot !== "parked").length;
 
 export function targetInterval(game, line) {
   if (line.interval !== "even") return line.interval ?? 0;
@@ -51,8 +52,13 @@ export function held(game, line) {
     // Turns go round: a vehicle ready here that left longer ago goes first,
     // otherwise the lowest number could take every departure.
     if (other === line || other.wait !== 1) return false;
-    // Without a platform it is not ready yet.
-    if (other.mode === "rail" && other.platform === undefined) return false;
+    // Without a platform it is not ready yet, unless it waits in the depot.
+    if (
+      other.mode === "rail" &&
+      other.platform === undefined &&
+      other.depot !== "stabled"
+    )
+      return false;
     if (other.returning !== line.returning) return false;
     const theirs = other[key] ?? -1;
     return theirs < own || (theirs === own && other.id < line.id);

@@ -23,6 +23,7 @@ import {
   takePlatform,
   validPlatforms,
 } from "./platforms.js";
+import { depotCost, shunt, validDepots } from "./depots.js";
 import {
   isJunction,
   isSiding,
@@ -223,6 +224,21 @@ export function addPlatform(game, index) {
   requireState(game.balance >= platformCost, "Недостаточно средств");
   site.platforms = platforms(site) + 1;
   book(game, "Строительство платформы", -platformCost);
+}
+
+export function buildDepot(game, index) {
+  const site = game.sites[index];
+  requireState(site && !isJunction(site), "Станция не найдена");
+  requireState(
+    game.links.some(
+      ({ a, b, mode }) => mode === "rail" && (a === index || b === index),
+    ),
+    "Сначала проложите железную дорогу",
+  );
+  requireState(!site.depot, "Депо уже построено");
+  requireState(game.balance >= depotCost, "Недостаточно средств");
+  site.depot = true;
+  book(game, "Строительство депо", -depotCost);
 }
 
 export function upgradeWarehouse(game, index) {
@@ -679,6 +695,7 @@ function depart(game, line) {
   }
   delete line.loadingSince;
   leavePlatform(line);
+  if (line.depot === "due") delete line.depot;
   if (order !== undefined && !line.via) line.order = order;
   line.load = load;
   if (line.passenger) origin.waiting[dest] -= load;
@@ -765,6 +782,7 @@ export function step(game) {
   produce(game);
   for (const line of [...game.lines]) {
     if (line.wait) {
+      if (shunt(game, line)) continue;
       if (takePlatform(game, line) && --line.wait === 0) depart(game, line);
       continue;
     }
@@ -907,6 +925,7 @@ export function validate(game) {
     if (l.selling) requireState(l.load > 0);
   }
   requireState(validPlatforms(game), "Повреждены платформы");
+  requireState(validDepots(game), "Повреждено депо");
   requireState(validCargo(game, accepts), "Повреждены партии грузов");
   game.sites.forEach((s, i) => {
     if (isSiding(s)) requireState(validSiding(game, i));

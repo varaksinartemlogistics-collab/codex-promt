@@ -1,3 +1,4 @@
+import { inDepot } from "./terminals.js";
 import { crossings, closed } from "./crossings.js";
 import { alignment } from "./alignment.js";
 import { Vector3 } from "three";
@@ -96,7 +97,8 @@ export function navigation(g, v, business) {
     }
     for (const s of g.sites)
       dot(s, s.population ? 2.45 : 1.75, s.population ? "#41eed4" : "#f6c769");
-    for (const l of g.lines) dot(position(g, l), 1.25, "white");
+    for (const l of g.lines)
+      if (!inDepot(l)) dot(position(g, l), 1.25, "white");
     for (const crossing of crossings(g))
       if (closed(g, crossing)) dot(crossing, 1.8, "#ff6559");
     ctx.save();

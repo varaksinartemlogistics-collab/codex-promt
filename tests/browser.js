@@ -450,6 +450,45 @@ try {
     .waitFor({ state: "attached", timeout: 90000 });
   await click("#pause");
   await click("#close");
+  // A depot: send a train in, then bring it out again.
+  await click("#files");
+  await page.locator("#seed").fill("1950");
+  await click("#start");
+  await page.getByText("Карта №1950 открыта", { exact: true }).waitFor();
+  await click("#rail");
+  await click('[data-site="0"]');
+  await click('[data-site="3"]');
+  await click("#confirm");
+  await click("#confirm");
+  await click("#close");
+  await click('[data-site="0"]');
+  await click("#build-depot");
+  await page.getByText("Депо: занято 0 из 4").waitFor();
+  await click("#fleet");
+  await click("[data-depot]");
+  await page
+    .locator("#panel")
+    .getByText(/В депо ·|идёт в депо/)
+    .waitFor();
+  await click('[data-speed="8"]');
+  await page
+    .locator("#panel")
+    .getByText(/В депо ·/)
+    .waitFor({ timeout: 90000 });
+  await click("#pause");
+  await page.screenshot({ path: "artifacts/depot-fleet.png" });
+  await click("#close");
+  await click('[data-site="0"]');
+  await page.getByText("Депо: занято 1 из 4").waitFor();
+  await click("#focus");
+  await click("#close");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: "artifacts/depot.png" });
+  await click("#fleet");
+  await page.getByRole("button", { name: "Вывести из депо" }).waitFor();
+  await click("[data-depot]");
+  await page.getByRole("button", { name: "В депо", exact: true }).waitFor();
+  await click("#close");
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));

@@ -40,7 +40,7 @@ function summary(row) {
 export function schedulePanel(root, game, toast) {
   let shown;
   const name = (i) => game.sites[i].name;
-  return () => {
+  const render = () => {
     const rows = timetable(game);
     const key = rows
       .map(({ fleet, line }) => [
@@ -86,6 +86,7 @@ export function schedulePanel(root, game, toast) {
               Number(select.dataset.interval),
               value === "even" ? value : Number(value),
             );
+            render();
           } catch (error) {
             toast(error.message);
           }
@@ -100,4 +101,5 @@ export function schedulePanel(root, game, toast) {
       }
     }
   };
+  return render;
 }
