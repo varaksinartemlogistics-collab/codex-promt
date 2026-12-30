@@ -1,9 +1,11 @@
 // The same sampled centreline drives pricing, routing, rendering and movement.
-export function alignment(game, { a, b, bend = 0 }) {
+export function alignment(game, { a, b, bend = 0, shape }) {
   const p = game.sites[a],
     q = game.sites[b];
   if (!Number.isFinite(bend) || Math.abs(bend) > 0.32)
     throw Error("Недопустимый изгиб");
+  // A link cut by a siding keeps the course it had before.
+  if (shape) return [p, ...shape, q];
   if (!bend) return [p, q];
   const dx = q.x - p.x,
     dz = q.z - p.z;
@@ -35,6 +37,11 @@ export function segment(game, a, b, mode) {
   if (!link) throw Error("Нет соединения");
   const points = alignment(game, link);
   return a === link.a ? points : points.reverse();
+}
+export function routeLength(game, path, mode) {
+  return path
+    .slice(1)
+    .reduce((sum, to, i) => sum + length(segment(game, path[i], to, mode)), 0);
 }
 export function itinerary(game, path, mode) {
   const points = [game.sites[path[0]]];

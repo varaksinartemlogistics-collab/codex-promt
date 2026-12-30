@@ -5,7 +5,10 @@ import { createTraffic } from "../src/traffic.js";
 import {
   build,
   buy,
+  demolish,
+  insertSiding,
   newGame,
+  rebuild,
   quote,
   sell,
   step,
@@ -14,6 +17,8 @@ import {
 } from "../src/sim.js";
 import { addJunction, sidingCost } from "../src/junctions.js";
 import { sections, sidingWait } from "../src/blocks.js";
+import { itinerary, length as measure } from "../src/alignment.js";
+import { splice } from "../src/splice.js";
 import { report } from "../src/finance.js";
 import { encode, decode } from "../src/storage.js";
 
@@ -308,4 +313,211 @@ test("branching railways with sidings keep every train moving", () => {
     );
     validate(g);
   }
+});
+
+// A direct Берёзов – Северск railway, bent or straight, with trains on it.
+function direct(bend) {
+  const g = newGame(1950);
+  // The starting road between the two towns would share the corridor.
+  demolish(g, g.links[1]);
+  const link = build(g, 0, 6, "rail", bend);
+  for (let i = 0; i < 2; i++) {
+    buy(g, 0, 6, "rail");
+    buy(g, 6, 0, "rail");
+  }
+  return { g, link };
+}
+
+// The first place along the link, from the middle outwards, that takes a siding.
+function spot(g, link) {
+  for (let d = 0; d < 0.5; d += 0.01)
+    for (const share of [0.5 + d, 0.5 - d])
+      if (!splice(g, link, share).problem) return share;
+}
+
+// Where the track is at `at` units from the start of a route.
+function along(points, at) {
+  for (let i = 1; ; i++) {
+    const size = measure([points[i - 1], points[i]]);
+    if (at <= size || i === points.length - 1) {
+      const t = at / size;
+      return {
+        x: points[i - 1].x + t * (points[i].x - points[i - 1].x),
+        z: points[i - 1].z + t * (points[i].z - points[i - 1].z),
+      };
+    }
+    at -= size;
+  }
+}
+
+test("a siding is cut into a busy track without moving it or the trains", () => {
+  for (const bend of [0, 0.2, -0.3]) {
+    const { g, link } = direct(bend);
+    run(g, 37);
+    assert.ok(g.lines.some((l) => !l.wait && l.queuedAt == null));
+    const course = itinerary(g, [0, 6], "rail");
+    const before = structuredClone(g);
+    insertSiding(g, link, spot(g, link));
+    const node = g.sites.length - 1;
+    assert.equal(g.sites[node].siding, true);
+    assert.equal(g.balance, before.balance - sidingCost);
+    assert.equal(g.links.length, before.links.length + 1);
+    g.lines.forEach((l, i) => {
+      const old = before.lines[i];
+      assert.deepEqual(l.path, [l.a, node, l.b]);
+      assert.ok(Math.abs(l.length - old.length) < 1e-9);
+      assert.ok(Math.abs(l.distance - old.distance) < 1e-9);
+      for (const key of ["wait", "load", "returning", "queuedAt", "profit"])
+        assert.equal(l[key], old[key]);
+    });
+    const split = itinerary(g, [0, node, 6], "rail");
+    for (let at = 0; at < measure(course); at += 0.7) {
+      const a = along(course, at),
+        b = along(split, at);
+      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 1e-9, "course moved");
+    }
+    const copy = decode(encode(g));
+    let together = 0;
+    run(g, 5000, () => {
+      crowd(g);
+      if (g.lines.filter((l) => !l.wait && l.queuedAt == null).length > 1)
+        together++;
+    });
+    run(copy, 5000, () => crowd(copy));
+    assert.deepEqual(validate(g), copy);
+    assert.ok(together > 50, "opposing trains now share the line");
+    g.lines.forEach((l, i) => assert.ok(l.trips > before.lines[i].trips));
+  }
+});
+
+test("a siding that cannot be cut in leaves the game untouched", () => {
+  const { g, link } = direct(0);
+  run(g, 37);
+  const refused = (act, message) => {
+    const before = structuredClone(g);
+    assert.throws(act, message);
+    assert.deepEqual(g, before);
+  };
+  refused(() => insertSiding(g, g.links[0], 0.5), /только на железной/);
+  refused(() => insertSiding(g, link, 0.05), /Слишком близко/);
+  refused(() => insertSiding(g, { ...link }, 0.5), /больше не существует/);
+  g.ledger.push({ tick: g.tick, label: "Трата", amount: -g.balance });
+  g.balance = 0;
+  refused(() => insertSiding(g, link, spot(g, link)), /Недостаточно средств/);
+});
+
+// Loading a save checks the bridge spacing between separate links, so every
+// place offered beside the river has to keep it.
+test("every place offered on a track over the river survives loading", () => {
+  let refused = 0;
+  for (const [a, b] of [
+    [3, 0],
+    [3, 6],
+    [7, 0],
+  ])
+    for (const bend of [undefined, 0.1, -0.1]) {
+      const g = newGame(1950);
+      // Clear the starting roads out of the way.
+      g.links = [];
+      try {
+        build(g, a, b, "rail", bend);
+      } catch {
+        continue;
+      }
+      for (let percent = 1; percent < 100; percent++) {
+        const copy = structuredClone(g);
+        const { problem } = splice(copy, copy.links[0], percent / 100);
+        if (problem) {
+          refused += /мост/.test(problem);
+          continue;
+        }
+        insertSiding(copy, copy.links[0], percent / 100);
+        assert.deepEqual(decode(encode(copy)), copy);
+      }
+    }
+  assert.ok(refused > 0, "no place near a bridge was tried");
+});
+
+test("a shaped half is saved, checked and can be rebuilt", () => {
+  const g = newGame(1950);
+  demolish(g, g.links[1]);
+  const link = build(g, 0, 6, "rail", 0.2);
+  const first = insertSiding(g, link, spot(g, link));
+  assert.ok(first.shape.length > 0);
+  assert.deepEqual(decode(encode(g)).links, g.links);
+  for (const spoil of [
+    (p) => (p.x += 4),
+    (p) => (p.z = 1000),
+    (p) => (p.x = null),
+  ]) {
+    const forged = structuredClone(g);
+    spoil(forged.links.find((l) => l.shape).shape[0]);
+    assert.throws(() => validate(forged));
+  }
+  const straight = rebuild(g, first, 0);
+  assert.equal(straight.shape, undefined);
+  validate(g);
+});
+
+test("sidings cut into branching railways mid-run never stall a train", () => {
+  let cuts = 0,
+    moving = 0;
+  for (let trial = 1; trial <= 150; trial++) {
+    const g = randomRailway(trial);
+    let seed = trial;
+    const random = (n) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return Math.floor((seed / 2 ** 32) * n);
+    };
+    const full = () => {
+      for (const i of [0, 3, 6]) {
+        const site = g.sites[i];
+        for (const j of [0, 3, 6]) if (i !== j) site.waiting[j] = 60;
+        site.stock = 120;
+      }
+    };
+    for (let n = 0; n < 6; n++) {
+      for (let t = 20 + random(200); t--;) {
+        full();
+        step(g);
+      }
+      const places = g.links.flatMap((link) =>
+        [0.3, 0.5, 0.7]
+          .filter((share) => !splice(g, link, share).problem)
+          .map((share) => [link, share]),
+      );
+      if (!places.length) break;
+      // Prefer track that carries trains right now.
+      const busy = places.filter(([link]) =>
+        g.lines.some((l) =>
+          l.path.some(
+            (a, i) =>
+              (a === link.a && l.path[i + 1] === link.b) ||
+              (a === link.b && l.path[i + 1] === link.a),
+          ),
+        ),
+      );
+      const choice = busy.length ? busy : places;
+      moving += g.lines.filter((l) => !l.wait && l.queuedAt == null).length;
+      insertSiding(g, ...choice[random(choice.length)]);
+      cuts++;
+      validate(g);
+      assertSeparated(g);
+    }
+    for (let t = 0; t < 3000; t++) {
+      full();
+      step(g);
+      assertSeparated(g);
+    }
+    const before = g.lines.map((l) => l.trips);
+    for (let t = 0; t < 8000; t++) {
+      full();
+      step(g);
+    }
+    g.lines.forEach((l, i) =>
+      assert.ok(l.trips > before[i], `train ${l.id} stalled, trial ${trial}`),
+    );
+    validate(g);
+  }
+  assert.ok(cuts > 100 && moving > 100, `cuts ${cuts}, moving ${moving}`);
 });

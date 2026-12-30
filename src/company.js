@@ -506,6 +506,7 @@ export function company({
     live,
     toast,
     redrawNetwork,
+    refreshPins,
   });
   $("#infra").onclick = () => editing.open();
   $("#fleet").onclick = fleet;
@@ -584,6 +585,9 @@ export function company({
     onward,
     get conflict() {
       return conflict || editing.conflict;
+    },
+    get mark() {
+      return editing.mark;
     },
   };
 }

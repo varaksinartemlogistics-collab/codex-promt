@@ -1,11 +1,26 @@
 import { alignment } from "./alignment.js";
-import { demolish, linesUsingLink, previewRebuild, rebuild } from "./sim.js";
+import {
+  demolish,
+  insertSiding,
+  linesUsingLink,
+  previewRebuild,
+  rebuild,
+} from "./sim.js";
+import { sidingCost } from "./junctions.js";
+import { splice } from "./splice.js";
 import { $, money } from "./ui.js";
 
-export function infrastructure({ g, openPanel, live, toast, redrawNetwork }) {
-  let selected, preview, conflict;
+export function infrastructure({
+  g,
+  openPanel,
+  live,
+  toast,
+  redrawNetwork,
+  refreshPins,
+}) {
+  let selected, preview, conflict, mark;
   function reset() {
-    selected = preview = undefined;
+    selected = preview = mark = undefined;
     conflict = false;
   }
   function name(link) {
@@ -22,13 +37,80 @@ export function infrastructure({ g, openPanel, live, toast, redrawNetwork }) {
       "Участки сети",
       link
         ? `<label class="infrastructure-select">Участок <select id="segment">${choices}</select></label>
-           <div id="segment-actions"></div>`
+           <div id="segment-actions"></div>
+           <section id="splice-box" hidden></section>`
         : "<p>Сеть пуста. Постройте дорогу или железнодорожный путь.</p>",
     );
     $("#infra").classList.add("active");
     if (!link) return;
     selected = link;
+    mark = undefined;
     preview = alignment(g, link);
+    const updates = [];
+    function commit(change, message) {
+      try {
+        const next = change();
+        redrawNetwork();
+        open(next);
+        toast(message);
+      } catch (error) {
+        toast(error.message);
+      }
+    }
+    if (link.mode === "rail") updates.push(splicing(link, commit));
+    edit(link, commit, updates);
+    live(() => updates.forEach((update) => update()));
+  }
+  // Choose a place on the track for a passing siding. Works under running trains.
+  function splicing(link, commit) {
+    const box = $("#splice-box");
+    box.hidden = false;
+    const spots = [];
+    for (let percent = 1; percent < 100; percent++)
+      if (!splice(g, link, percent / 100).problem) spots.push(percent);
+    if (!spots.length) {
+      box.innerHTML = `<small>РАЗЪЕЗД</small><p id="splice-status">Врезать разъезд здесь негде: ${splice(g, link, 0.5).problem.toLowerCase()}.</p>`;
+      return () => {};
+    }
+    box.innerHTML = `<small>РАЗЪЕЗД</small>
+      <label>Место <input id="splice-at" type="range" min="${spots[0]}" max="${spots.at(-1)}" step="1"></label>
+      <p id="splice-status" aria-live="polite"></p>
+      <button id="splice" class="primary">Врезать разъезд · ${money(sidingCost)}</button>`;
+    const slider = $("#splice-at");
+    slider.value = spots.reduce((best, p) =>
+      Math.abs(p - 50) < Math.abs(best - 50) ? p : best,
+    );
+    let problem;
+    function place() {
+      const result = splice(g, link, slider.value / 100);
+      problem = result.problem;
+      mark = { ...result.node, ok: !problem };
+    }
+    function refresh() {
+      const short = g.balance < sidingCost;
+      const status =
+        problem ??
+        (short
+          ? "Недостаточно средств"
+          : "Поезда можно не снимать: путь остаётся на месте.");
+      if ($("#splice-status").textContent !== status)
+        $("#splice-status").textContent = status;
+      $("#splice").disabled = !!problem || short;
+    }
+    slider.oninput = () => {
+      place();
+      refresh();
+    };
+    $("#splice").onclick = () =>
+      commit(() => {
+        const next = insertSiding(g, link, slider.value / 100);
+        refreshPins();
+        return next;
+      }, "Разъезд построен");
+    place();
+    return refresh;
+  }
+  function edit(link, commit, updates) {
     $("#segment").onchange = (event) => open(g.links[+event.target.value]);
     const users = linesUsingLink(g, link);
     const actions = $("#segment-actions");
@@ -57,15 +139,17 @@ export function infrastructure({ g, openPanel, live, toast, redrawNetwork }) {
     const before = link.bend ?? 0;
     slider.value = Math.round(before * 100);
     let cost, message;
+    // A half left by a siding has a course no slider position describes.
+    let moved = false;
     function propose() {
       const bend = Number(slider.value) / 100;
       cost = undefined;
       message = "Измените изгиб, чтобы увидеть стоимость перестройки.";
       conflict = false;
       preview = alignment(g, link);
-      if (bend === before) return;
+      if (bend === before && !(link.shape && moved)) return;
       try {
-        preview = alignment(g, { ...link, bend });
+        preview = alignment(g, { ...link, bend, shape: undefined });
         const proposal = previewRebuild(g, link, bend);
         cost = proposal.cost;
         message = proposal.distance.toFixed(1) + " ед. · " + money(cost);
@@ -85,19 +169,10 @@ export function infrastructure({ g, openPanel, live, toast, redrawNetwork }) {
         cost === undefined || unaffordable || !confirmation.hidden;
     }
     slider.oninput = () => {
+      moved = true;
       propose();
       refresh();
     };
-    function commit(change, message) {
-      try {
-        const next = change();
-        redrawNetwork();
-        open(next);
-        toast(message);
-      } catch (error) {
-        toast(error.message);
-      }
-    }
     apply.onclick = () =>
       commit(
         () => rebuild(g, link, Number(slider.value) / 100),
@@ -116,12 +191,15 @@ export function infrastructure({ g, openPanel, live, toast, redrawNetwork }) {
     $("#confirm-demolish").onclick = () =>
       commit(() => demolish(g, link), "Участок снесён");
     propose();
-    live(refresh);
+    updates.push(refresh);
   }
   return {
     open,
     reset,
     path: () => preview,
+    get mark() {
+      return mark;
+    },
     get link() {
       return selected;
     },

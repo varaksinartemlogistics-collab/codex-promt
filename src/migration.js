@@ -16,7 +16,9 @@ function overlap(sites, rail, road) {
 }
 
 function bypass(network, index) {
-  const { a, b, mode } = network.links[index];
+  const { a, b, mode, shape } = network.links[index];
+  // The halves of a link cut by a siding cannot be bent anew.
+  if (shape) return false;
   const remaining = network.links.filter((_, i) => i !== index);
   try {
     const { link } = construction(
