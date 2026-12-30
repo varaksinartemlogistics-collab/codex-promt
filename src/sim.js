@@ -44,6 +44,15 @@ import {
 } from "./cargo.js";
 import { blocked } from "./crossings.js";
 import { holdRoad } from "./headway.js";
+import {
+  dwell,
+  held,
+  intervals,
+  recordDeparture,
+  sameRoute,
+  speed,
+  validSchedule,
+} from "./schedule.js";
 import { construction } from "./planning.js";
 import {
   alignment,
@@ -76,7 +85,6 @@ const layout = [
 ];
 const towns = [0, 3, 6];
 const capital = 5_000_000;
-const dwell = 10;
 const factoryRate = 95;
 export const loadingLimits = [0, 25, 50, 100];
 const goods = {
@@ -468,6 +476,18 @@ export function setLoadingLimit(game, id, ticks) {
   }
 }
 
+// The interval belongs to the route, so every vehicle on it gets the same one.
+export function setSchedule(game, id, interval) {
+  const line = game.lines.find((item) => item.id === id);
+  requireState(line, "Линия недоступна");
+  requireState(intervals.includes(interval), "Недопустимый интервал");
+  for (const item of game.lines) {
+    if (!sameRoute(item, line)) continue;
+    if (interval) item.interval = interval;
+    else delete item.interval;
+  }
+}
+
 function purchase(game, spec) {
   const cost = price(spec.mode, spec.passenger);
   requireState(game.balance >= cost, "Недостаточно средств на покупку");
@@ -482,6 +502,8 @@ function purchase(game, spec) {
     trips: 0,
     selling: false,
   };
+  const interval = game.lines.find((item) => sameRoute(item, line))?.interval;
+  if (interval) line.interval = interval;
   game.lines.push(line);
   book(game, "Покупка транспорта №" + line.id, -cost);
   return line;
@@ -594,6 +616,11 @@ function depart(game, line) {
     line.wait = dwell;
     return;
   }
+  if (held(game, line)) {
+    delete line.queuedAt;
+    line.wait = 1;
+    return;
+  }
   if (terminalDelay(game, origin, line.mode)) {
     line.wait = 1;
     return;
@@ -624,6 +651,7 @@ function depart(game, line) {
     }
   }
   (origin.lastDispatch ??= {})[line.mode] = game.tick;
+  recordDeparture(game, line);
   book(game, "Рейс №" + line.id, -legCost(line), line);
 }
 
@@ -680,10 +708,10 @@ export function roadDelay(game, line, next = nextDistance(line)) {
   return holdRoad(game, line, next) ? "Ждёт проезда" : "";
 }
 function nextDistance(line) {
-  const speed = line.mode === "road" ? 0.35 : 0.5;
+  const pace = speed(line.mode);
   return line.returning
-    ? Math.max(0, line.distance - speed)
-    : Math.min(line.length, line.distance + speed);
+    ? Math.max(0, line.distance - pace)
+    : Math.min(line.length, line.distance + pace);
 }
 export function step(game) {
   game.tick++;
@@ -823,6 +851,7 @@ export function validate(game) {
       requireState(!l.load && l.distance === (l.returning ? l.length : 0));
     if (!l.passenger && l.returning) requireState(!l.load);
     requireState(validOrder(game, l) && !(l.via && l.order !== undefined));
+    requireState(validSchedule(game, l));
     if (l.selling) requireState(l.load > 0);
   }
   requireState(validCargo(game, accepts), "Повреждены партии грузов");
