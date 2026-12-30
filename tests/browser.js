@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { build, insertJunction, newGame } from "../src/sim.js";
+import { encode } from "../src/storage.js";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import { existsSync } from "node:fs";
@@ -560,6 +562,63 @@ try {
     .waitFor({ state: "attached", timeout: 90000 });
   await click("#pause");
   await click("#close");
+  // Road lamps after loading: a node with two branches, saved at three ticks.
+  const crossing = newGame(1950);
+  insertJunction(crossing, crossing.links[1], 0.5);
+  build(crossing, 9, 3, "road");
+  build(crossing, 9, 2, "road");
+  // Colours of lit lamps in a screenshot, counted in the page itself.
+  const lamps = (shot) =>
+    page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = "data:image/png;base64," + data;
+      await image.decode();
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      const { data: px } = context.getImageData(
+        0,
+        0,
+        image.width,
+        image.height,
+      );
+      let green = 0,
+        red = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
+        if (g > 190 && b > 130 && r < 140) green++;
+        if (r > 200 && g < 90 && b < 80) red++;
+      }
+      return { green, red };
+    }, shot.toString("base64"));
+  const seen = {};
+  // Tick 30: the first approach is green; 65: all red between phases.
+  for (const [name, tick] of [
+    ["green", 30],
+    ["clearance", 65],
+  ]) {
+    crossing.tick = tick;
+    writeFileSync(`artifacts/lamps-${name}.json`, encode(crossing));
+    await page.reload();
+    await click("#pause");
+    await click("#files");
+    await page.locator("#upload").setInputFiles(`artifacts/lamps-${name}.json`);
+    await page
+      .getByText("Карта №1950 открыта", { exact: true })
+      .last()
+      .waitFor();
+    for (let i = 0; i < 5; i++) await click("#plus");
+    await page.addStyleTag({ content: ".pin{visibility:hidden}" });
+    await page.waitForTimeout(1500);
+    const shot = await page.screenshot({
+      path: `artifacts/lamps-${name}.png`,
+      clip: { x: 700, y: 120, width: 500, height: 210 },
+    });
+    seen[name] = await lamps(shot);
+  }
+  assert.ok(seen.green.green > 4, JSON.stringify(seen));
+  assert.equal(seen.clearance.green, 0, JSON.stringify(seen));
+  assert.ok(seen.clearance.red > seen.green.red, JSON.stringify(seen));
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));
