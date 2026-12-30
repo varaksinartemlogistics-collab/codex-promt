@@ -6,7 +6,8 @@
     "test": "node --test tests/*.test.js",
     "dev": "vite",
     "build": "vite build --base=./ && node scripts/standalone.js",
-    "check": "npm run build && npm test && node tests/browser.js"
+    "check": "npm run build && npm test && node tests/browser.js",
+    "stress:rail": "node scripts/rail-stress.js"
   },
   "repository": {
     "type": "git",
