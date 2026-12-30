@@ -1,10 +1,11 @@
 import { alignment } from "./alignment.js";
 import { center } from "./crossings.js";
+import { defaultGreen } from "./junctions.js";
 
 // Derived geometry only. The phase is a pure function of the saved simulation
 // tick; loading a save cannot reset a red light or discard an occupied junction.
 const networks = new WeakMap();
-export const greenTicks = 60;
+export const greenTicks = defaultGreen;
 export const clearanceTicks = 12;
 // How long into a green an occupied junction still holds the next vehicle.
 // Without a limit, queues at close junctions wait on each other forever.
@@ -49,6 +50,7 @@ export function roadSignals(game) {
       signal.approaches.push(approach);
       edge.hits.push({ signal, at, approach });
     }
+    return signal;
   }
   function terminal(edge, x, z) {
     return [game.sites[edge.link.a], game.sites[edge.link.b]].some(
@@ -100,7 +102,7 @@ export function roadSignals(game) {
     if (site.type !== "junction") return;
     const incident = edges.filter((e) => e.link.a === id || e.link.b === id);
     if (incident.length < 3) return;
-    add(
+    const signal = add(
       site.x,
       site.z,
       incident.map((edge) => {
@@ -113,6 +115,7 @@ export function roadSignals(game) {
         };
       }),
     );
+    signal.site = id;
   });
   networks.set(game, {
     links: [...game.links],
@@ -155,10 +158,16 @@ function stops(game, line) {
   return result;
 }
 
+// Read from the node every time: changing it needs no new geometry.
+export function signalGreen(game, signal) {
+  return game.sites[signal.site]?.green ?? greenTicks;
+}
+
 export function greenApproach(game, signal) {
-  const slot = greenTicks + clearanceTicks;
+  const green = signalGreen(game, signal);
+  const slot = green + clearanceTicks;
   const phase = (game.tick ?? 0) % (slot * signal.approaches.length);
-  return phase % slot < greenTicks
+  return phase % slot < green
     ? signal.approaches[Math.floor(phase / slot)]
     : null;
 }
@@ -189,7 +198,8 @@ export function signalBlocked(game, line, proposedDistance) {
     if (ahead < stopMargin - epsilon || (stop.at - next) * sign >= stopMargin)
       return false;
     if (greenApproach(game, stop.signal) !== stop.approach) return true;
-    const sinceGreen = (game.tick ?? 0) % (greenTicks + clearanceTicks);
-    return sinceGreen < yieldTicks && occupied(game, stop.signal, line);
+    const green = signalGreen(game, stop.signal);
+    const sinceGreen = (game.tick ?? 0) % (green + clearanceTicks);
+    return sinceGreen < green / 2 && occupied(game, stop.signal, line);
   });
 }

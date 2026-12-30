@@ -619,6 +619,25 @@ try {
   assert.ok(seen.green.green > 4, JSON.stringify(seen));
   assert.equal(seen.clearance.green, 0, JSON.stringify(seen));
   assert.ok(seen.clearance.red > seen.green.red, JSON.stringify(seen));
+  // Manual timing on the node.
+  await page.reload();
+  await click("#pause");
+  await click("#files");
+  await page.locator("#upload").setInputFiles("artifacts/lamps-green.json");
+  await page.getByText("Карта №1950 открыта", { exact: true }).last().waitFor();
+  await click('[data-site="9"]');
+  assert.match(
+    await page.locator("#signal-note").textContent(),
+    /Подходов: 4, полный цикл 288 шагов/,
+  );
+  await page.locator("#signal-green").selectOption("120");
+  await page.getByText("Светофор перенастроен", { exact: true }).waitFor();
+  assert.match(
+    await page.locator("#signal-note").textContent(),
+    /полный цикл 528 шагов/,
+  );
+  await page.screenshot({ path: "artifacts/signal-timing.png" });
+  await click("#close");
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));

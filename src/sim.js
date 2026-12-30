@@ -39,12 +39,14 @@ import {
   wagons,
 } from "./consist.js";
 import {
+  defaultGreen,
   isJunction,
   isSiding,
   maxJunctions,
   sidingConflict,
   sidingCost,
   sidingProblem,
+  signalGreens,
   validJunction,
   validSiding,
 } from "./junctions.js";
@@ -66,7 +68,7 @@ import {
   yardUsed,
 } from "./cargo.js";
 import { blocked } from "./crossings.js";
-import { signalBlocked } from "./road-signals.js";
+import { roadSignals, signalBlocked } from "./road-signals.js";
 import { holdRoad } from "./headway.js";
 import {
   dwell,
@@ -345,6 +347,22 @@ function insertNode(game, link, share, siding) {
   }
   if (cost) book(game, "Строительство разъезда", -cost);
   return links[0];
+}
+
+// Manual timing of a signalled road node: the same green for each approach.
+export function setSignalGreen(game, index, ticks) {
+  const site = game.sites[index];
+  requireState(
+    isJunction(site) && site.mode === "road",
+    "Дорожный узел не найден",
+  );
+  requireState(signalGreens.includes(ticks), "Такой длительности нет");
+  requireState(
+    roadSignals(game).some((signal) => signal.site === index),
+    "На узле нет светофора",
+  );
+  if (ticks === defaultGreen) delete site.green;
+  else site.green = ticks;
 }
 
 export const insertSiding = (game, link, share) =>

@@ -14,10 +14,16 @@ import { createTraffic } from "./traffic";
 import { view } from "./view";
 import { clock, date } from "./clock";
 import { Vector3 } from "three";
-import { removeJunction, sidingCost, sidingProblem } from "./junctions.js";
+import {
+  removeJunction,
+  sidingCost,
+  sidingProblem,
+  signalGreens,
+} from "./junctions.js";
+import { roadSignals, signalGreen, clearanceTicks } from "./road-signals.js";
 import { sidingTracks } from "./sidings.js";
 import { platformModels } from "./platforms.js";
-import { newGame, step, upgradeSiding } from "./sim";
+import { newGame, setSignalGreen, step, upgradeSiding } from "./sim";
 import { createWorld } from "./world";
 import { createSites } from "./sites";
 import { signals } from "./signals";
@@ -167,13 +173,36 @@ function inspectJunction(i) {
   const s = g.sites[i];
   const links = g.links.filter(({ a, b }) => a === i || b === i).length;
   const rail = s.mode === "rail";
+  const light = rail ? undefined : roadSignals(g).find((x) => x.site === i);
+  const cycle = () =>
+    `Подходов: ${light.approaches.length}, полный цикл ${light.approaches.length * (signalGreen(g, light) + clearanceTicks)} шагов. Между фазами все стоят ${clearanceTicks} шагов.`;
   openPanel(
     s.siding ? "Разъезд · " + s.name : s.name,
     `<p>${s.siding ? "Два пути, по одному поезду в каждую сторону. Участки до него и после занимаются по отдельности." : rail ? "Железнодорожный узел" : "Дорожный узел"}</p>
+    ${
+      light
+        ? `<label>Зелёный на каждый подход <select id="signal-green">${signalGreens
+            .map(
+              (t) =>
+                `<option value="${t}"${t === signalGreen(g, light) ? " selected" : ""}>${t} шагов</option>`,
+            )
+            .join("")}</select></label><p id="signal-note">${cycle()}</p>`
+        : ""
+    }
     ${rail && !s.siding ? `<button id="siding">Построить разъезд · ${money(sidingCost)}</button><p id="siding-note"></p>` : ""}
     ${s.siding && links >= 2 ? "" : '<button id="extend-node" class="primary">Проложить участок</button>'}
     ${links ? "" : '<button id="remove-node">Убрать узел</button>'}`,
   );
+  if (light)
+    $("#signal-green").onchange = (event) => {
+      try {
+        setSignalGreen(g, i, +event.target.value);
+        $("#signal-note").textContent = cycle();
+        business.toast("Светофор перенастроен");
+      } catch (error) {
+        business.toast(error.message);
+      }
+    };
   if ($("#extend-node"))
     $("#extend-node").onclick = () => business.planning(s.mode, i);
   if ($("#remove-node"))
