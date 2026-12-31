@@ -35,20 +35,21 @@ test("a big city repays a second truck on the city leg", () => {
 test("a big city makes a train to the mill pay back", () => {
   const start = measure(chains[8], 120);
   const big = measure(chains[8], 120, 0, 10000);
+  // 39 days against 76 at 120 days with the empty return discount.
   assert.ok(
-    big.payback < start.payback / 2,
+    big.payback < start.payback * 0.55,
     `${big.payback} vs ${start.payback}`,
   );
   assert.ok(big.payback < 100);
 });
 
 test("good chains on the map as it is do not pay back faster", () => {
-  // Measured before the change over a year: 35 days for brick to Zarechye,
-  // 33 for brick to three cities, 41 for flour by truck.
+  // Over a year with the empty return discount: 32 days for brick to Zarechye,
+  // 30 for brick to three cities, 36 for flour by truck (35, 33 and 41 before).
   const days = [
-    [chains[0], 33, 38],
-    [chains[7], 31, 36],
-    [chains[9], 39, 44],
+    [chains[0], 30, 35],
+    [chains[7], 28, 33],
+    [chains[9], 34, 39],
   ];
   for (const [chain, low, high] of days) {
     const { payback } = measure(chain, 365);

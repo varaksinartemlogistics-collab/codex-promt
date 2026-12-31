@@ -746,11 +746,24 @@ export function warehouseStatus(game, index) {
 
 export { sharedTrack } from "./blocks.js";
 
+// A trip back without cargo costs less: there is nothing to haul. Game value,
+// not from the design document: chosen by measurement (docs/payback.md).
+export const emptyReturnFactor = 0.4;
+
 export function legCost(line) {
   const extra = wagons(line) - baseWagons;
+  const empty = line.returning && !line.load;
   return Math.ceil(
-    line.length * (line.mode === "road" ? 85 : 185) * (1 + extra / 5),
+    line.length *
+      (line.mode === "road" ? 85 : 185) *
+      (1 + extra / 5) *
+      (empty ? emptyReturnFactor : 1),
   );
+}
+
+// One round trip of a freight line: loaded out, empty back.
+export function roundTripCost(line) {
+  return legCost(line) + legCost({ ...line, returning: true, load: 0 });
 }
 
 function depart(game, line) {

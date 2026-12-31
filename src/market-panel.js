@@ -1,5 +1,5 @@
 import { market, orderValue, products } from "./market.js";
-import { legCost, route } from "./sim.js";
+import { roundTripCost, route } from "./sim.js";
 import { $ } from "./ui.js";
 
 const cash = (value) => `${value.toLocaleString("ru-RU")} руб.`;
@@ -14,7 +14,7 @@ export function offer(game, line, cache) {
   const units = Math.min(open, line.capacity);
   const distance = Math.hypot(from.x - to.x, from.z - to.z);
   const revenue = orderValue(from.type, open, units, distance);
-  const margin = revenue - 2 * legCost(line);
+  const margin = revenue - roundTripCost(line);
   return `Спрос ${open} · за ${units} ед. ${cash(revenue)} · итог за круг ${margin > 0 ? "+" : ""}${cash(margin)}`;
 }
 

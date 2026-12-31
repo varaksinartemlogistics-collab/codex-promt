@@ -76,14 +76,16 @@ test("another vehicle on a route takes that route's setting", () => {
   assert.equal(addVehicle(mine, own.id).loadingLimit, undefined);
 });
 
-test("a save made before the change plays on exactly as it did", () => {
+test("an old save keeps no loading limit and plays by the current tariffs", () => {
   const old = decode(readFileSync("tests/fixtures/legacy-save.json", "utf8"));
   assert.equal(old.lines.length, 10);
   assert.ok(old.lines.every((line) => line.loadingLimit === undefined));
   run(old, 4000);
-  // Measured on main (517f8e5) with the same 600 + 4 000 steps.
-  assert.equal(digest(old), "b61c16f3");
-  assert.equal(old.balance, 5856040);
+  // On main 517f8e5 the same 600 + 4 000 steps gave b61c16f3 and 5 856 040.
+  // The empty return discount (src/sim.js) applies to old saves too; the save
+  // format is unchanged and no loading limit appears on their lines.
+  assert.equal(digest(old), "81184dec");
+  assert.equal(old.balance, 6147979);
   assert.ok(old.lines.every((line) => line.loadingLimit === undefined));
 });
 
