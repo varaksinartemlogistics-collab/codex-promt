@@ -10,7 +10,7 @@ import {
   validate,
 } from "../src/sim.js";
 import { decode, encode } from "../src/storage.js";
-import { market, orderValue } from "../src/market.js";
+import { handlingFee, market, orderValue } from "../src/market.js";
 import { chainLength, maxDetour, paidReach } from "../src/tranship.js";
 
 const span = (g, a, b) =>
@@ -142,7 +142,8 @@ test("validation accepts a value within the cap and rejects an inflated one", ()
   buy(g, 0, 3, "road", via);
   untilBatch(g);
   const bound =
-    g.cargo.batches[0].units * (span(g, 2, 3) * 145 * maxDetour + 1);
+    g.cargo.batches[0].units *
+    (span(g, 2, 3) * 145 * maxDetour + handlingFee + 1);
   const up = structuredClone(g);
   up.cargo.batches[0].value = Math.floor(bound * 0.9);
   validate(up);

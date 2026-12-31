@@ -10,7 +10,7 @@ import {
   tripRevenue,
   validate,
 } from "../src/sim.js";
-import { market, orderValue } from "../src/market.js";
+import { handlingFee, market, orderValue } from "../src/market.js";
 import { encode, decode } from "../src/storage.js";
 
 function setup(stock = 120) {
@@ -124,7 +124,7 @@ test("splitting an order and bending the route cannot earn extra income", () => 
   advance(g, 10);
   assert.equal(
     tripRevenue(g, { ...line, length: 500 }),
-    Math.floor(dist * 8 * (138 - 7)),
+    Math.floor(8 * (dist * (138 - 7) + handlingFee)),
   );
 });
 

@@ -82,10 +82,11 @@ test("an old save keeps no loading limit and plays by the current tariffs", () =
   assert.ok(old.lines.every((line) => line.loadingLimit === undefined));
   run(old, 4000);
   // On main 517f8e5 the same 600 + 4 000 steps gave b61c16f3 and 5 856 040.
-  // The empty return discount (src/sim.js) applies to old saves too; the save
-  // format is unchanged and no loading limit appears on their lines.
-  assert.equal(digest(old), "81184dec");
-  assert.equal(old.balance, 6147979);
+  // The empty return discount (src/sim.js) and the city handling fee
+  // (src/market.js) apply to old saves too; the save format is unchanged and
+  // no loading limit appears on their lines.
+  assert.equal(digest(old), "aea4ffdc");
+  assert.equal(old.balance, 6321079);
   assert.ok(old.lines.every((line) => line.loadingLimit === undefined));
 });
 

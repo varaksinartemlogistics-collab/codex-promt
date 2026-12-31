@@ -44,12 +44,13 @@ test("a big city makes a train to the mill pay back", () => {
 });
 
 test("good chains on the map as it is do not pay back faster", () => {
-  // Over a year with the empty return discount: 32 days for brick to Zarechye,
-  // 30 for brick to three cities, 36 for flour by truck (35, 33 and 41 before).
+  // Over a year with the empty return discount and the city handling fee:
+  // 31 days for brick to Zarechye, 28 for brick to three cities, 33 for flour
+  // by truck (35, 33 and 41 before those two changes).
   const days = [
-    [chains[0], 30, 35],
-    [chains[7], 28, 33],
-    [chains[9], 34, 39],
+    [chains[0], 29, 34],
+    [chains[7], 26, 31],
+    [chains[9], 31, 36],
   ];
   for (const [chain, low, high] of days) {
     const { payback } = measure(chain, 365);

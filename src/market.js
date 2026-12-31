@@ -49,11 +49,16 @@ export function market(game, dest, type) {
   };
 }
 
+// A city also pays a fixed handling fee for every unit, whatever the distance:
+// a short leg with a small order is not eaten by the trip cost. Game value,
+// not from the design document: chosen by measurement (docs/payback.md).
+export const handlingFee = 300;
+
 // The next unit pays two roubles less per distance unit. Sum a descending
 // series so splitting a load cannot increase its value. Lock at dispatch.
 export function orderValue(type, open, load, distance) {
   const average = products[type].base + 2 * open - load - 1;
-  return Math.floor(distance * load * average);
+  return Math.floor(load * (distance * average + handlingFee));
 }
 
 export function validOrder(game, line) {
