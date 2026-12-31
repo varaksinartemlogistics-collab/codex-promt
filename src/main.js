@@ -22,7 +22,12 @@ import {
   sidingProblem,
   signalGreens,
 } from "./junctions.js";
-import { roadSignals, signalGreen, clearanceTicks } from "./road-signals.js";
+import {
+  roadSignals,
+  signalGreen,
+  clearanceTicks,
+  cycleTicks,
+} from "./road-signals.js";
 import { sidingTracks } from "./sidings.js";
 import { secondTracks } from "./double-visual.js";
 import { platformModels } from "./platforms.js";
@@ -188,34 +193,60 @@ function inspectJunction(i) {
   const rail = s.mode === "rail";
   const light = rail ? undefined : roadSignals(g).find((x) => x.site === i);
   const cycle = () =>
-    `Подходов: ${light.approaches.length}, полный цикл ${light.approaches.length * (signalGreen(g, light) + clearanceTicks)} шагов. Между фазами все стоят ${clearanceTicks} шагов.`;
+    `Подходов: ${light.approaches.length}, полный цикл ${cycleTicks(g, light)} шагов. Между фазами все стоят ${clearanceTicks} шагов.`;
+  const choices = (selected) =>
+    signalGreens
+      .map(
+        (t) =>
+          `<option value="${t}"${t === selected ? " selected" : ""}>${t} шагов</option>`,
+      )
+      .join("");
+  // One road link per approach: the neighbour at its other end names it.
+  const approachRows = light
+    ? light.approaches
+        .map((approach) => {
+          const other =
+            approach.link.a === i ? approach.link.b : approach.link.a;
+          return `<label>${g.sites[other]?.name ?? "Подход"} <select id="signal-green-${other}" data-approach="${other}">${choices(signalGreen(g, light, approach))}</select></label>`;
+        })
+        .join("")
+    : "";
+  const approachBox = light
+    ? `<label>Зелёный на каждый подход <select id="signal-green">${choices(signalGreen(g, light))}</select></label>
+       <div class="signal-approaches"><small>СВОИ ДЛИТЕЛЬНОСТИ ПО ПОДХОДАМ</small>${approachRows}</div>
+       <p id="signal-note">${cycle()}</p>`
+    : "";
   openPanel(
     s.siding ? "Разъезд · " + s.name : s.name,
     `<p>${s.siding ? "Два пути, по одному поезду в каждую сторону. Участки до него и после занимаются по отдельности." : rail ? "Железнодорожный узел" : "Дорожный узел"}</p>
-    ${
-      light
-        ? `<label>Зелёный на каждый подход <select id="signal-green">${signalGreens
-            .map(
-              (t) =>
-                `<option value="${t}"${t === signalGreen(g, light) ? " selected" : ""}>${t} шагов</option>`,
-            )
-            .join("")}</select></label><p id="signal-note">${cycle()}</p>`
-        : ""
-    }
+    ${approachBox}
     ${rail && !s.siding ? `<button id="siding">Построить разъезд · ${money(sidingCost)}</button><p id="siding-note"></p>` : ""}
     ${s.siding && links >= 2 ? "" : '<button id="extend-node" class="primary">Проложить участок</button>'}
     ${links ? "" : '<button id="remove-node">Убрать узел</button>'}`,
   );
-  if (light)
-    $("#signal-green").onchange = (event) => {
+  if (light) {
+    const retune = (act) => {
       try {
-        setSignalGreen(g, i, +event.target.value);
+        act();
         $("#signal-note").textContent = cycle();
         business.toast("Светофор перенастроен");
       } catch (error) {
         business.toast(error.message);
       }
     };
+    $("#signal-green").onchange = (event) =>
+      retune(() => setSignalGreen(g, i, +event.target.value));
+    for (const select of document.querySelectorAll("[data-approach]"))
+      select.onchange = (event) =>
+        retune(() =>
+          setSignalGreen(
+            g,
+            i,
+            +event.target.value,
+            +event.target.dataset.approach,
+          ),
+        );
+  }
   if ($("#extend-node"))
     $("#extend-node").onclick = () => business.planning(s.mode, i);
   if ($("#remove-node"))

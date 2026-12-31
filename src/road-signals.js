@@ -158,18 +158,54 @@ function stops(game, line) {
   return result;
 }
 
-// Read from the node every time: changing it needs no new geometry.
-export function signalGreen(game, signal) {
-  return game.sites[signal.site]?.green ?? greenTicks;
+// Read from the node every time: changing it needs no new geometry. Without an
+// approach the node-wide green is returned; with one, its own green wins.
+export function signalGreen(game, signal, approach) {
+  const site = game.sites[signal.site];
+  if (approach && site?.greens) {
+    const other =
+      approach.link.a === signal.site ? approach.link.b : approach.link.a;
+    if (site.greens[other] !== undefined) return site.greens[other];
+  }
+  return site?.green ?? greenTicks;
+}
+
+// Ticks from the start of the cycle to the start of this approach's green.
+export function approachStart(game, signal, approach) {
+  let start = 0;
+  for (const item of signal.approaches) {
+    if (item === approach) break;
+    start += signalGreen(game, signal, item) + clearanceTicks;
+  }
+  return start;
+}
+
+// Full cycle: every approach's green plus the clearance after it.
+export function cycleTicks(game, signal) {
+  let cycle = 0;
+  for (const item of signal.approaches)
+    cycle += signalGreen(game, signal, item) + clearanceTicks;
+  return cycle;
+}
+
+// How long this approach has been green at the current tick.
+export function approachSince(game, signal, approach) {
+  const cycle = cycleTicks(game, signal);
+  const phase = (game.tick ?? 0) % cycle;
+  const start = approachStart(game, signal, approach);
+  return (phase - start + cycle) % cycle;
 }
 
 export function greenApproach(game, signal) {
-  const green = signalGreen(game, signal);
-  const slot = green + clearanceTicks;
-  const phase = (game.tick ?? 0) % (slot * signal.approaches.length);
-  return phase % slot < green
-    ? signal.approaches[Math.floor(phase / slot)]
-    : null;
+  let phase = (game.tick ?? 0) % cycleTicks(game, signal);
+  for (const item of signal.approaches) {
+    const green = signalGreen(game, signal, item);
+    if (phase < green) return item;
+    phase -= green;
+    if (phase < clearanceTicks) return null;
+    phase -= clearanceTicks;
+  }
+  return null;
 }
 
 function occupied(game, signal, vehicle) {
@@ -198,8 +234,10 @@ export function signalBlocked(game, line, proposedDistance) {
     if (ahead < stopMargin - epsilon || (stop.at - next) * sign >= stopMargin)
       return false;
     if (greenApproach(game, stop.signal) !== stop.approach) return true;
-    const green = signalGreen(game, stop.signal);
-    const sinceGreen = (game.tick ?? 0) % (green + clearanceTicks);
-    return sinceGreen < green / 2 && occupied(game, stop.signal, line);
+    const green = signalGreen(game, stop.signal, stop.approach);
+    return (
+      approachSince(game, stop.signal, stop.approach) < green / 2 &&
+      occupied(game, stop.signal, line)
+    );
   });
 }

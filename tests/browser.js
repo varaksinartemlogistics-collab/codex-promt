@@ -796,6 +796,19 @@ try {
     /полный цикл 528 шагов/,
   );
   await page.screenshot({ path: "artifacts/signal-timing.png" });
+  // One approach with its own green: the other three keep 120.
+  assert.equal(await page.locator("[data-approach] option:checked").count(), 4);
+  await page.locator("[data-approach]").first().selectOption("30");
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#signal-note")
+      .textContent.includes("полный цикл 438 шагов"),
+  );
+  assert.equal(
+    await page.locator("[data-approach]").first().inputValue(),
+    "30",
+  );
+  await page.screenshot({ path: "artifacts/signal-approach.png" });
   await click("#close");
   // Performance monitor: hidden by default, F3 and the button toggle it, the
   // numbers are real, the setting survives a reload outside the save.

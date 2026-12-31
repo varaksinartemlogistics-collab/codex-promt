@@ -373,6 +373,17 @@ function insertNode(game, link, share, siding) {
   requireState(game.balance >= cost, "Недостаточно средств");
   const users = linesUsingLink(game, link);
   const node = game.sites.push(site) - 1;
+  // An own green set for the far end of a road link now belongs to the node.
+  if (link.mode === "road")
+    for (const [from, to] of [
+      [link.a, link.b],
+      [link.b, link.a],
+    ]) {
+      const end = game.sites[from];
+      if (end?.greens?.[to] === undefined) continue;
+      end.greens[node] = end.greens[to];
+      delete end.greens[to];
+    }
   // The halves take the old link's place, which keeps the side of the loop at
   // a neighbouring siding.
   game.links.splice(game.links.indexOf(link), 1, ...links);
@@ -393,8 +404,10 @@ function insertNode(game, link, share, siding) {
   return links[0];
 }
 
-// Manual timing of a signalled road node: the same green for each approach.
-export function setSignalGreen(game, index, ticks) {
+// Manual timing of a signalled road node: the same green for each approach, or
+// one approach's own green (`approach` is the site id at the other end of its
+// road link). A value equal to the node-wide green is not stored.
+export function setSignalGreen(game, index, ticks, approach) {
   const site = game.sites[index];
   requireState(
     isJunction(site) && site.mode === "road",
@@ -405,8 +418,27 @@ export function setSignalGreen(game, index, ticks) {
     roadSignals(game).some((signal) => signal.site === index),
     "На узле нет светофора",
   );
-  if (ticks === defaultGreen) delete site.green;
-  else site.green = ticks;
+  if (approach === undefined) {
+    if (ticks === defaultGreen) delete site.green;
+    else site.green = ticks;
+    return;
+  }
+  requireState(
+    Number.isInteger(approach) &&
+      game.links.some(
+        (link) =>
+          link.mode === "road" &&
+          ((link.a === index && link.b === approach) ||
+            (link.b === index && link.a === approach)),
+      ),
+    "Нет такого подхода",
+  );
+  const base = site.green ?? defaultGreen;
+  if (ticks === base) {
+    if (!site.greens) return;
+    delete site.greens[approach];
+    if (!Object.keys(site.greens).length) delete site.greens;
+  } else (site.greens ??= {})[approach] = ticks;
 }
 
 export const insertSiding = (game, link, share) =>
@@ -525,6 +557,17 @@ export function rebuild(game, link, bend) {
 export function demolish(game, link) {
   const index = editableLinkIndex(game, link);
   game.links.splice(index, 1);
+  // An own green of an approach that no longer exists goes with the link.
+  if (link.mode === "road")
+    for (const [from, to] of [
+      [link.a, link.b],
+      [link.b, link.a],
+    ]) {
+      const end = game.sites[from];
+      if (!end?.greens || end.greens[to] === undefined) continue;
+      delete end.greens[to];
+      if (!Object.keys(end.greens).length) delete end.greens;
+    }
 }
 
 // Dijkstra on the small undirected station graph. Vehicles keep their assigned path.
@@ -1058,6 +1101,20 @@ export function validate(game) {
     requireState(!seen.has(key));
     seen.add(key);
   }
+  // Own greens name the neighbour at the other end of a road link: it must
+  // still lead there.
+  game.sites.forEach((site, i) => {
+    if (!site.greens) return;
+    for (const key of Object.keys(site.greens))
+      requireState(
+        game.links.some(
+          (link) =>
+            link.mode === "road" &&
+            ((link.a === i && link.b === +key) ||
+              (link.b === i && link.a === +key)),
+        ),
+      );
+  });
   const ids = new Set();
   for (const l of game.lines) {
     requireState(count(l.id, game.nextId - 1) && l.id && !ids.has(l.id));

@@ -15,6 +15,23 @@ export const junctionName = (number) => "Узел " + number;
 export const signalGreens = [30, 60, 90, 120];
 export const defaultGreen = 60;
 const spacing = (site) => (isJunction(site) ? 6 : 10);
+// Own green of single approaches: `{ <neighbour id>: ticks }`. The default and
+// the node-wide `green` are not repeated there.
+export function validGreens(greens) {
+  if (greens === undefined) return true;
+  if (!greens || typeof greens !== "object" || Array.isArray(greens))
+    return false;
+  const keys = Object.keys(greens);
+  return (
+    keys.length > 0 &&
+    keys.every(
+      (key) =>
+        /^(0|[1-9]\d*)$/.test(key) &&
+        greens[key] !== defaultGreen &&
+        signalGreens.includes(greens[key]),
+    )
+  );
+}
 
 export function validJunction(sites, site, number) {
   const { x, z, mode, name } = site;
@@ -27,6 +44,8 @@ export function validJunction(sites, site, number) {
       (mode === "road" &&
         site.green !== defaultGreen &&
         signalGreens.includes(site.green))) &&
+    (mode === "road" || site.greens === undefined) &&
+    validGreens(site.greens) &&
     Number.isFinite(x) &&
     Number.isFinite(z) &&
     Math.abs(x) <= 61 &&
@@ -60,6 +79,17 @@ export function removeJunction(game, index) {
   const firstJunction = game.sites.findIndex(isJunction);
   const remap = (i) => (i > index ? i - 1 : i);
   game.sites.splice(index, 1);
+  // Neighbour ids in per-approach timings follow the shifted sites.
+  for (const site of game.sites) {
+    if (!site.greens) continue;
+    const moved = {};
+    for (const [key, ticks] of Object.entries(site.greens)) {
+      const id = +key;
+      if (id !== index) moved[id > index ? id - 1 : id] = ticks;
+    }
+    if (Object.keys(moved).length) site.greens = moved;
+    else delete site.greens;
+  }
   game.sites.slice(index).forEach((site, offset) => {
     site.name = junctionName(index + offset - firstJunction + 1);
   });
