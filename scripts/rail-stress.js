@@ -19,6 +19,7 @@ import {
   orderWagons,
   setLoadingLimit,
   setPlatform,
+  setPriority,
   setSchedule,
   step,
   upgradeSiding,
@@ -96,7 +97,12 @@ function crowd(g) {
   }
 }
 
-export function trial(number, ticks = 30000, window = 12000) {
+export function trial(
+  number,
+  ticks = 30000,
+  window = 12000,
+  priorities = true,
+) {
   const g = network(number);
   if (!g.lines.length) return;
   const random = generator(number * 31 + 7);
@@ -109,7 +115,7 @@ export function trial(number, ticks = 30000, window = 12000) {
   const change = () => {
     const line = g.lines[random(g.lines.length)];
     const ends = [line.a, line.b];
-    const choice = random(6);
+    const choice = random(priorities ? 7 : 6);
     if (choice === 0)
       attempt(() => setPlatform(g, line.id, ends[random(2)], random(5)));
     if (choice === 1)
@@ -120,6 +126,8 @@ export function trial(number, ticks = 30000, window = 12000) {
       attempt(() => setLoadingLimit(g, line.id, [0, 25, 50, 100][random(4)]));
     if (choice === 3)
       attempt(() => (random(2) ? recall(g, line.id) : release(g, line.id)));
+    if (choice === 6)
+      attempt(() => setPriority(g, line.id, [1, 2, 3][random(3)]));
   };
   for (let t = 0; t < ticks; t++) {
     crowd(g);

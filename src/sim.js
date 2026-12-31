@@ -83,6 +83,7 @@ import {
 } from "./schedule.js";
 import { construction } from "./planning.js";
 import { paidReach } from "./tranship.js";
+import { normalPriority, priorities } from "./priority.js";
 import {
   alignment,
   segment,
@@ -608,6 +609,20 @@ export function addVehicle(game, id) {
   return line;
 }
 
+// Priority belongs to the route, like the interval and the title. Normal is
+// stored as no field at all, so old saves and their lines stay unchanged.
+export function setPriority(game, id, priority) {
+  const line = game.lines.find((item) => item.id === id && !item.selling);
+  requireState(line, "Линия недоступна");
+  requireState(line.mode === "rail", "Приоритет есть только у поездов");
+  requireState(priorities.includes(priority), "Недопустимый приоритет");
+  for (const item of game.lines) {
+    if (!sameRoute(item, line)) continue;
+    if (priority === normalPriority) delete item.priority;
+    else item.priority = priority;
+  }
+}
+
 export function setLoadingLimit(game, id, ticks) {
   const line = game.lines.find((item) => item.id === id && !item.selling);
   requireState(line, "Линия недоступна");
@@ -673,11 +688,12 @@ function purchase(game, spec) {
     trips: 0,
     selling: false,
   };
-  const { interval, title, berths } =
+  const { interval, title, berths, priority } =
     game.lines.find((item) => sameRoute(item, line)) ?? {};
   if (berths) line.berths = { ...berths };
   if (interval) line.interval = interval;
   if (title) line.title = title;
+  if (priority) line.priority = priority;
   if (line.mode === "rail") line.arrivedAt = game.tick;
   game.lines.push(line);
   book(game, "Покупка транспорта №" + line.id, -cost);
@@ -1047,6 +1063,8 @@ export function validate(game) {
       requireState(
         loadingLimits.includes(l.loadingLimit) && l.loadingLimit > 0,
       );
+    if (l.priority !== undefined)
+      requireState(l.mode === "rail" && (l.priority === 1 || l.priority === 3));
     if (l.loadingSince !== undefined)
       requireState(
         l.loadingLimit &&

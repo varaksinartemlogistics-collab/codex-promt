@@ -12,6 +12,7 @@ import {
 } from "three";
 import { segment } from "./alignment.js";
 import { inDepot, originIndex } from "./terminals.js";
+import { goesFirst } from "./priority.js";
 
 export const maxPlatforms = 4;
 export const platformCost = 200_000;
@@ -51,8 +52,6 @@ export function busyAssignment(game, line) {
   return busy ? own : undefined;
 }
 
-const older = (a, b) => (a.arrivedAt ?? 0) - (b.arrivedAt ?? 0) || a.id - b.id;
-
 export function platformStatus(game, index) {
   const here = standing(game, index);
   const busy = here.filter((line) => line.platform !== undefined).length;
@@ -63,9 +62,10 @@ export function platformStatus(game, index) {
   };
 }
 
-// True once the train stands at a platform of its terminal. Trains that came
-// earlier keep their claim: an assigned one on its platform, any other on one of
-// those left. A train waiting for a busy platform does not hold up the rest.
+// True once the train stands at a platform of its terminal. A higher priority
+// route goes first, then trains that came earlier keep their claim: an assigned
+// one on its platform, any other on one of those left. A train waiting for a
+// busy platform does not hold up the rest.
 export function takePlatform(game, line) {
   if (line.mode !== "rail" || line.platform !== undefined) return true;
   const index = originIndex(line);
@@ -75,7 +75,10 @@ export function takePlatform(game, line) {
   for (const other of standing(game, index)) {
     if (other === line) continue;
     if (other.platform !== undefined) free.delete(other.platform);
-    else if (older(other, line) < 0) ahead.push(other);
+    else if (
+      goesFirst(game, other, line, other.arrivedAt ?? 0, line.arrivedAt ?? 0)
+    )
+      ahead.push(other);
   }
   let anywhere = 0;
   for (const other of ahead) {

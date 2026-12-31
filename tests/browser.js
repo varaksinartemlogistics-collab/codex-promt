@@ -7,6 +7,7 @@ import {
   insertJunction,
   newGame,
   setLoadingLimit,
+  setPriority,
   step,
 } from "../src/sim.js";
 import { addJunction } from "../src/junctions.js";
@@ -623,6 +624,24 @@ try {
     await page.locator(`[data-loading="${brickTruck.id}"]`).inputValue(),
     "100",
   );
+  // Train priority: a rail route keeps its priority in the fleet panel.
+  const order = newGame(1950);
+  build(order, 0, 3, "rail");
+  const fast = buy(order, 0, 3, "rail");
+  setPriority(order, fast.id, 3);
+  writeFileSync("artifacts/priority.json", encode(order));
+  await page.reload();
+  await click("#pause");
+  await click("#files");
+  await page.locator("#upload").setInputFiles("artifacts/priority.json");
+  await page.getByText("Карта №1950 открыта", { exact: true }).last().waitFor();
+  await click("#fleet");
+  const priority = page.locator(`[data-priority="${fast.id}"]`);
+  assert.equal(await priority.inputValue(), "3");
+  await priority.selectOption("1");
+  assert.equal(await priority.inputValue(), "1");
+  await page.screenshot({ path: "artifacts/priority.png" });
+  await click("#close");
   // Autoblock: trains follow each other on a double track, the follower waits
   // for a block section. The saved state is caught at that moment.
   const auto = newGame(1950);

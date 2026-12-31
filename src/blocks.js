@@ -10,6 +10,9 @@ import { isJunction, isSiding } from "./junctions.js";
 import { doublePath } from "./double-track.js";
 import { awaitsPlatform } from "./platforms.js";
 import { speed } from "./schedule.js";
+import { goesFirst, patience } from "./priority.js";
+
+export { patience, setPatience } from "./priority.js";
 
 const epsilon = 1e-6;
 
@@ -288,12 +291,6 @@ function grant(game, holders, { section, rest }) {
   return safe(game, [...holders, next]);
 }
 
-// Ticks an older train at a terminal waits before newer ones stop entering
-// track it needs. Without it trains on other routes could keep its way unsafe
-// forever, one after another. Game value, not from the design document.
-export let patience = 600;
-export const setPatience = (ticks) => (patience = ticks);
-
 // Does any part of one route take what another one needs?
 function interferes(game, first, second) {
   return first.some((a) =>
@@ -317,8 +314,10 @@ function claims(game, line, want) {
 }
 
 // Takes the next section and returns true, or leaves the train queued. A
-// queued service takes no track and no cargo. Oldest request wins, then id,
-// with two rules that keep the order free of circles:
+// queued service takes no track and no cargo. A higher priority route goes
+// first (src/priority.js), then the oldest request, then id; a train that has
+// waited patience ticks is treated as the oldest, so a low priority line does
+// not starve. Two rules keep the order free of circles:
 // - a train on the line never gives way to one still at a terminal, so the
 //   banker's check alone guarantees that somebody on the line can move;
 // - between two terminals the order is strict, since neither holds anything
@@ -334,11 +333,7 @@ export function requestTrack(game, line) {
   for (const other of game.lines) {
     if (other === line || other.mode !== "rail" || other.queuedAt == null)
       continue;
-    if (
-      other.queuedAt > line.queuedAt ||
-      (other.queuedAt === line.queuedAt && other.id > line.id)
-    )
-      continue;
+    if (!goesFirst(game, other, line, other.queuedAt, line.queuedAt)) continue;
     // Outside the station it claims nothing until it gets a platform.
     if (awaitsPlatform(other)) continue;
     const waiting = atTerminal(game, other);

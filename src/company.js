@@ -15,6 +15,7 @@ import {
 import { journal } from "./cargo-panel.js";
 import { blockWait, sidingWait } from "./blocks.js";
 import { held } from "./schedule.js";
+import { normalPriority, priorityLabels } from "./priority.js";
 import { schedulePanel } from "./schedule-panel.js";
 import { Plane, Raycaster, Vector2, Vector3 } from "three";
 import { addJunction, isJunction } from "./junctions.js";
@@ -26,6 +27,7 @@ import {
   addVehicle,
   loadingLimits,
   setLoadingLimit,
+  setPriority,
   price,
   plan,
   sell,
@@ -405,7 +407,19 @@ export function company({
       .join("");
     return `<label class="loading-rule">До полной загрузки
       <select aria-label="Ожидание загрузки линии №${line.id}" data-loading="${line.id}" ${line.selling ? "disabled" : ""}>${options}</select>
-    </label>${line.mode === "rail" ? consistChoice(line) : ""}<button data-duplicate="${line.id}">Добавить транспорт · ${money(price(line.mode, line.passenger))}</button>${depotEnds(g, line).length ? `<button data-depot="${line.id}"></button>` : ""}`;
+    </label>${line.mode === "rail" ? priorityChoice(line) : ""}${line.mode === "rail" ? consistChoice(line) : ""}<button data-duplicate="${line.id}">Добавить транспорт · ${money(price(line.mode, line.passenger))}</button>${depotEnds(g, line).length ? `<button data-depot="${line.id}"></button>` : ""}`;
+  }
+  function priorityChoice(line) {
+    const current = line.priority ?? normalPriority;
+    const options = [1, 2, 3]
+      .map(
+        (value) =>
+          `<option value="${value}" ${value === current ? "selected" : ""}>${priorityLabels[value]}</option>`,
+      )
+      .join("");
+    return `<label class="loading-rule">Приоритет поездов
+      <select aria-label="Приоритет линии №${line.id}" data-priority="${line.id}" ${line.selling ? "disabled" : ""}>${options}</select>
+    </label>`;
   }
   function consistChoice(line) {
     let options = "";
@@ -538,6 +552,15 @@ export function company({
       $(`[data-loading="${line.id}"]`).onchange = (event) => {
         setLoadingLimit(g, line.id, Number(event.target.value));
       };
+      const priority = $(`[data-priority="${line.id}"]`);
+      if (priority)
+        priority.onchange = (event) => {
+          try {
+            setPriority(g, line.id, Number(event.target.value));
+          } catch (error) {
+            toast(error.message);
+          }
+        };
       const consist = $(`[data-wagons="${line.id}"]`);
       if (consist)
         consist.onchange = () => {

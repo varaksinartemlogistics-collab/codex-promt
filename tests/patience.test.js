@@ -4,14 +4,17 @@ import { patience, setPatience } from "../src/blocks.js";
 import { trial } from "../scripts/rail-stress.js";
 
 // Network 18 of the stress run: a train at a terminal kept finding its way
-// unsafe because trains of other routes entered it one after another.
+// unsafe because trains of other routes entered it one after another. Random
+// priorities are off here so that the baseline stays the one measured for the
+// patience rule; priority aging has its own test in tests/priority.test.js.
 test("a train waiting long at a terminal is no longer overtaken for good", () => {
   const usual = patience;
+  const plain = (g) => trial(g, 30000, 12000, false);
   try {
     setPatience(Infinity);
-    const before = trial(18);
+    const before = plain(18);
     setPatience(usual);
-    const after = trial(18);
+    const after = plain(18);
     assert.ok(before.longest > 2500, "longest wait was " + before.longest);
     assert.ok(after.longest < 2000, "longest wait is " + after.longest);
     assert.deepEqual(after.stalled, []);
