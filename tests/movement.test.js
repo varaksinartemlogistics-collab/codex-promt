@@ -14,12 +14,17 @@ test("simultaneously purchased log trucks leave separately and both make deliver
     b = buy(g, 7, 8, "road");
   const scene = new Scene(),
     draw = createTraffic(scene, g);
+  // Cars are instances of a shared mesh; loads are separate instances.
+  const drawn = () =>
+    scene.children
+      .filter((mesh) => mesh.visible && !mesh.name.startsWith("load/"))
+      .reduce((sum, mesh) => sum + mesh.count, 0);
   for (let i = 0; i < 10; i++) step(g);
   assert.equal(roadDelay(g, b), "Ждёт выезда");
   assert.equal(b.load, 0);
   assert.equal(b.profit, 0);
   draw();
-  assert.equal(scene.children.filter((c) => c.visible).length, 1);
+  assert.equal(drawn(), 1);
   const copy = decode(encode(g));
   let together = 0;
   for (let i = 0; i < 1000; i++) {
@@ -32,7 +37,7 @@ test("simultaneously purchased log trucks leave separately and both make deliver
       together++;
       if (together === 1) {
         draw();
-        assert.equal(scene.children.filter((c) => c.visible).length, 2);
+        assert.equal(drawn(), 2);
       }
     }
   }

@@ -130,12 +130,13 @@ test("a long train is drawn longer and takes longer to clear a track", () => {
   const { g, line } = railway();
   const scene = new Scene();
   const draw = createTraffic(scene, g);
+  const drawn = () => scene.children.reduce((sum, mesh) => sum + mesh.count, 0);
   draw();
-  assert.equal(scene.children.length, 4);
+  assert.equal(drawn(), 4);
   const length = trainLength(line);
   orderWagons(g, line.id, 5);
   draw();
-  assert.equal(scene.children.length, 6);
+  assert.equal(drawn(), 6);
   assert.ok(Math.abs(trainLength(line) / length - 1.5) < 1e-9);
 });
 

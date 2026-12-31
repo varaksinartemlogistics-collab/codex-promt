@@ -190,83 +190,85 @@ function model(name) {
   return geometry;
 }
 
-function spawn(game, line, scene) {
-  const road = line.mode === "road";
-  const cars = [];
-  const count = road ? 1 : carCount(line);
-  for (let i = 0; i < count; i++) {
-    const type = road
-      ? line.passenger
-        ? "bus"
-        : "truck"
-      : i === count - 1
-        ? "engine"
-        : line.passenger
-          ? "coach"
-          : "wagon";
-    const car = new T.Mesh(model(type), material);
-    car.receiveShadow = true;
-    // Static shadow maps are not refreshed as vehicles move.
-    if (type === "truck" || type === "wagon") {
-      const payload = new T.Mesh(
-        model("load/" + game.sites[originOf(line)].type),
-        material,
-      );
-      if (road) {
-        payload.scale.set(0.55, 0.95, 0.85);
-        payload.position.x = -0.27;
-      }
-      car.add(payload);
-    }
-    scene.add(car);
-    cars.push(car);
-  }
-  return cars;
-}
-
+// Every car of a model is an instance of one shared mesh instead of a mesh of
+// its own: a crowded map draws all its vehicles in a few calls, not one call
+// per car (docs/progress.md, раздел 48). The payload of a truck or wagon is a
+// second instance in the load's own mesh, hidden when there is nothing loaded.
 export function createTraffic(scene, game) {
-  const fleet = new Map();
+  const fleets = new Map();
+  function grow(entry) {
+    const old = entry.mesh;
+    const mesh = new T.InstancedMesh(
+      model(entry.name),
+      material,
+      entry.capacity * 2,
+    );
+    if (old) {
+      // Matrices already written this frame move over to the bigger mesh.
+      mesh.instanceMatrix.array.set(old.instanceMatrix.array);
+      scene.remove(old);
+    }
+    // Instances move all over the map: the bounds of the single car do not
+    // describe them, so the whole mesh is never culled.
+    mesh.name = entry.name;
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    mesh.count = 0;
+    entry.mesh = mesh;
+    entry.capacity *= 2;
+    scene.add(mesh);
+  }
+  function fleet(name) {
+    let entry = fleets.get(name);
+    if (entry) return entry;
+    entry = { name, capacity: 32, used: 0, mesh: null };
+    fleets.set(name, entry);
+    grow(entry);
+    return entry;
+  }
+  function emit(name, matrix) {
+    const entry = fleet(name);
+    if (entry.used >= entry.capacity) grow(entry);
+    entry.mesh.setMatrixAt(entry.used++, matrix);
+  }
+  // Local transform of the load on a truck: a little smaller and shifted to
+  // the back, as the child mesh used to be.
+  const carrying = new T.Matrix4()
+    .makeTranslation(-0.27, 0, 0)
+    .multiply(new T.Matrix4().makeScale(0.55, 0.95, 0.85));
+  const world = new T.Matrix4();
+  const loaded = new T.Matrix4();
   return function update() {
-    const active = new Set(game.lines);
-    for (const [line, cars] of fleet)
-      if (!active.has(line)) {
-        scene.remove(...cars);
-        fleet.delete(line);
+    for (const entry of fleets.values()) entry.used = 0;
+    for (const line of game.lines) {
+      const road = line.mode === "road";
+      const count = road ? 1 : carCount(line);
+      let visible =
+        !inDepot(line) &&
+        (line.queuedAt == null || sidingWait(game, line) !== undefined);
+      if (road && line.wait) {
+        const stop = line.returning ? line.b : line.a;
+        visible =
+          !holdRoad(game, line, line.distance, true) &&
+          !game.lines.some(
+            (other) =>
+              other.mode === "road" &&
+              other.wait &&
+              other.id < line.id &&
+              (other.returning ? other.b : other.a) === stop,
+          );
       }
-    for (const line of active) {
-      const size = line.mode === "road" ? 1 : carCount(line);
-      if (fleet.get(line)?.length !== size) {
-        scene.remove(...(fleet.get(line) ?? []));
-        fleet.set(line, spawn(game, line, scene));
-      }
-      const cars = fleet.get(line);
-      for (let i = 0; i < cars.length; i++) {
-        const car = cars[i];
-        // Waiting trains are held in the station until the route is clear,
-        // but stand in the open at a passing siding.
-        car.visible =
-          !inDepot(line) &&
-          (line.queuedAt == null || sidingWait(game, line) !== undefined);
-        if (line.mode === "road" && line.wait) {
-          const stop = line.returning ? line.b : line.a;
-          car.visible =
-            !holdRoad(game, line, line.distance, true) &&
-            !game.lines.some(
-              (other) =>
-                other.mode === "road" &&
-                other.wait &&
-                other.id < line.id &&
-                (other.returning ? other.b : other.a) === stop,
-            );
-        }
-        if (car.children.length) car.children[0].visible = line.load > i * 8;
-        if (line.mode === "road") {
+      if (!visible) continue;
+      const load = "load/" + game.sites[originOf(line)].type;
+      for (let i = 0; i < count; i++) {
+        if (road) {
           const p = lane(game, line);
-          car.position.set(p.x, 0.12, p.z);
-          car.rotation.y = -Math.atan2(p.dz, p.dx);
+          world
+            .makeRotationY(-Math.atan2(p.dz, p.dx))
+            .setPosition(p.x, 0.12, p.z);
         } else {
           // Sample each end independently so adjacent couplers meet at bends.
-          const back = center(line) + (i - cars.length / 2) * pitch;
+          const back = center(line) + (i - count / 2) * pitch;
           const [a, b] = [back, back + pitch].map((s) =>
             loopShift(
               game,
@@ -281,10 +283,30 @@ export function createTraffic(scene, game) {
               ),
             ),
           );
-          car.position.set((a.x + b.x) / 2, 0.18, (a.z + b.z) / 2);
-          car.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+          world
+            .makeRotationY(-Math.atan2(b.z - a.z, b.x - a.x))
+            .setPosition((a.x + b.x) / 2, 0.18, (a.z + b.z) / 2);
+        }
+        const type = road
+          ? line.passenger
+            ? "bus"
+            : "truck"
+          : i === count - 1
+            ? "engine"
+            : line.passenger
+              ? "coach"
+              : "wagon";
+        emit(type, world);
+        if ((type === "truck" || type === "wagon") && line.load > i * 8) {
+          if (road) emit(load, loaded.multiplyMatrices(world, carrying));
+          else emit(load, world);
         }
       }
+    }
+    for (const entry of fleets.values()) {
+      entry.mesh.count = entry.used;
+      entry.mesh.visible = entry.used > 0;
+      if (entry.used) entry.mesh.instanceMatrix.needsUpdate = true;
     }
   };
 }
