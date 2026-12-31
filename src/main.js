@@ -11,6 +11,12 @@ import { company } from "./company";
 import { library } from "./files";
 import { save, load } from "./storage";
 import { createTraffic } from "./traffic";
+import {
+  qualities,
+  qualityNames,
+  qualityNotes,
+  saveQuality,
+} from "./graphics.js";
 import { view } from "./view";
 import { clock, date } from "./clock";
 import { createMonitor } from "./perf.js";
@@ -151,11 +157,27 @@ $("#plus").onclick = () => v.zoom(1.3);
 $("#minus").onclick = () => v.zoom(1 / 1.3);
 $("#home").onclick = v.reset;
 $("#layers").onclick = () => ($("#labels").hidden = !$("#labels").hidden);
-$("#menu").onclick = () =>
+$("#menu").onclick = () => {
   openPanel(
     "Управление",
-    "<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p><small>TRANSPORT EMPIRE · 0.4.0-alpha.1</small>",
+    `<p>Перетаскивайте карту мышью или используйте WASD. Колесо меняет масштаб, правая кнопка мыши поворачивает камеру.</p><p>Пробел — пауза. Esc — закрыть окно.</p>
+    <label>Качество графики <select id="graphics">${qualities
+      .map(
+        (q) =>
+          `<option value="${q}"${q === v.quality ? " selected" : ""}>${qualityNames[q]}</option>`,
+      )
+      .join("")}</select></label>
+    <p id="graphics-note">${qualityNotes[v.quality]}</p>
+    <small>TRANSPORT EMPIRE · 0.4.0-alpha.1</small>`,
   );
+  $("#graphics").onchange = (event) => {
+    const quality = event.target.value;
+    v.setQuality(quality);
+    saveQuality(quality);
+    $("#graphics-note").textContent = qualityNotes[quality];
+    business.toast("Качество графики: " + qualityNames[quality]);
+  };
+};
 $("#funds").onclick = () => {
   openPanel(
     "Финансы",

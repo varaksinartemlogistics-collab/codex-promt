@@ -1,9 +1,11 @@
 import * as T from "three";
+import { graphicsSettings, initialQuality, loadQuality } from "./graphics.js";
 export function view(canvas) {
-  const low = new URLSearchParams(location.search).has("low");
-  const renderer = new T.WebGLRenderer({ canvas, antialias: !low });
-  renderer.setPixelRatio(low ? 0.7 : Math.min(1.5, devicePixelRatio));
-  renderer.shadowMap.enabled = !low;
+  let quality = initialQuality(location.search, loadQuality());
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: quality !== "low",
+  });
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
@@ -45,7 +47,22 @@ export function view(canvas) {
     camera.top = ((span / 2) * innerHeight) / innerWidth;
     camera.bottom = -camera.top;
   }
-  resize();
+  function applyQuality() {
+    const { pixelRatio, shadows } = graphicsSettings(quality, devicePixelRatio);
+    const changed = renderer.shadowMap.enabled !== shadows;
+    renderer.setPixelRatio(pixelRatio);
+    renderer.shadowMap.enabled = shadows;
+    renderer.shadowMap.needsUpdate = true;
+    // Shaders are compiled for the shadow state: rebuild them with it.
+    if (changed)
+      scene.traverse((obj) => {
+        if (!obj.material) return;
+        for (const material of [obj.material].flat())
+          material.needsUpdate = true;
+      });
+    resize();
+  }
+  applyQuality();
   function pan(x, z) {
     center.x = T.MathUtils.clamp(
       center.x + x * Math.cos(yaw) + z * Math.sin(yaw),
@@ -121,6 +138,13 @@ export function view(canvas) {
     center,
     get yaw() {
       return yaw;
+    },
+    get quality() {
+      return quality;
+    },
+    setQuality(next) {
+      quality = next;
+      applyQuality();
     },
   };
 }

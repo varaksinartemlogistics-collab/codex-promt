@@ -875,6 +875,40 @@ try {
   await perf.waitFor();
   await page.keyboard.press("F3");
   assert.ok(await perf.isHidden());
+  // Graphics quality: the menu switches the profile, the choice is remembered
+  // in the browser and wins over the ?low address on the next start.
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("te-graphics")),
+    null,
+  );
+  await click("#menu");
+  const graphics = page.locator("#graphics");
+  await graphics.waitFor();
+  assert.equal(await graphics.inputValue(), process.env.HIGH ? "high" : "low");
+  assert.match(
+    await page.locator("#graphics-note").textContent(),
+    /Разрешение/,
+  );
+  await graphics.selectOption("high");
+  await page.getByText("Качество графики: Высокая", { exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("te-graphics")),
+    "high",
+  );
+  assert.match(await page.locator("#graphics-note").textContent(), /1,5×/);
+  await page.screenshot({ path: "artifacts/graphics.png" });
+  await click("#close");
+  await page.reload();
+  await click("#menu");
+  assert.equal(await page.locator("#graphics").inputValue(), "high");
+  await page.locator("#graphics").selectOption("low");
+  await page.getByText("Качество графики: Низкая", { exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("te-graphics")),
+    "low",
+  );
+  assert.match(await page.locator("#graphics-note").textContent(), /без теней/);
+  await click("#close");
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));
