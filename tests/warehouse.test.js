@@ -5,6 +5,7 @@ import {
   build,
   buy,
   newGame,
+  setLoadingLimit,
   step,
   upgradeWarehouse,
   warehouseStatus,
@@ -18,6 +19,8 @@ test("inbound cargo reserves space before arrival and survives expansion and rel
   Object.assign(g.sites[2], { stock: 120, input: 115, delivered: 115 });
   const a = buy(g, 1, 2, "rail");
   const b = buy(g, 1, 2, "road");
+  // Reservation is the point here, not the default wait for a full load.
+  for (const line of [a, b]) setLoadingLimit(g, line.id, 0);
   for (let i = 0; i < 10; i++) step(g);
   assert.equal(a.load + b.load, 5);
   assert.equal(warehouseStatus(g, 2).inbound, 5);

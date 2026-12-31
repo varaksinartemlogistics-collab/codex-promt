@@ -6,10 +6,12 @@ import {
   buy,
   insertJunction,
   newGame,
+  setLoadingLimit,
   step,
 } from "../src/sim.js";
 import { addJunction } from "../src/junctions.js";
 import { blockWait } from "../src/blocks.js";
+import { leavesPartial } from "../src/load-wait.js";
 import { encode } from "../src/storage.js";
 import { chromium } from "playwright";
 import { preview } from "vite";
@@ -572,6 +574,55 @@ try {
     .waitFor({ state: "attached", timeout: 90000 });
   await click("#pause");
   await click("#close");
+  // Load wait by default and the hint: the quarry route waits from the start,
+  // the brick route was switched to "as ready" and leaves with a partial load.
+  const partial = newGame(1950);
+  for (const [a, b] of [
+    [1, 2],
+    [2, 0],
+  ])
+    if (!partial.links.some((l) => l.mode === "road" && l.a === a && l.b === b))
+      build(partial, a, b, "road");
+  const quarryTruck = buy(partial, 1, 2, "road");
+  const brickTruck = buy(partial, 2, 0, "road");
+  assert.equal(quarryTruck.loadingLimit, 100);
+  assert.equal(brickTruck.loadingLimit, 100);
+  setLoadingLimit(partial, brickTruck.id, 0);
+  partial.sites[2].stock = 3;
+  for (let i = 0; i < 3000 && !leavesPartial(brickTruck); i++) step(partial);
+  assert.ok(leavesPartial(brickTruck));
+  writeFileSync("artifacts/load-wait.json", encode(partial));
+  await page.reload();
+  await click("#pause");
+  await click("#files");
+  await page.locator("#upload").setInputFiles("artifacts/load-wait.json");
+  await page.getByText("Карта №1950 открыта", { exact: true }).last().waitFor();
+  await click("#fleet");
+  assert.equal(
+    await page.locator(`[data-loading="${quarryTruck.id}"]`).inputValue(),
+    "100",
+  );
+  assert.equal(
+    await page.locator(`[data-loading="${brickTruck.id}"]`).inputValue(),
+    "0",
+  );
+  await click("#schedules");
+  const hint = page.locator("#timetable .hint button");
+  await hint.waitFor();
+  assert.equal(await hint.count(), 1, "only the route that leaves incomplete");
+  const own = page.locator("#hint" + brickTruck.id);
+  assert.match(await own.textContent(), /неполным.*Включить ожидание до 24 ч/);
+  assert.equal(await page.locator("#hint" + quarryTruck.id).textContent(), "");
+  await page.screenshot({ path: "artifacts/load-wait.png" });
+  await hint.click();
+  await page.locator("#timetable .hint button").waitFor({ state: "detached" });
+  assert.equal(await own.textContent(), "");
+  await click("#close");
+  await click("#fleet");
+  assert.equal(
+    await page.locator(`[data-loading="${brickTruck.id}"]`).inputValue(),
+    "100",
+  );
   // Autoblock: trains follow each other on a double track, the follower waits
   // for a block section. The saved state is caught at that moment.
   const auto = newGame(1950);

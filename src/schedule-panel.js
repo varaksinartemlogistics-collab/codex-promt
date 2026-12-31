@@ -1,6 +1,7 @@
 import { setPlatform, setSchedule, setTitle } from "./sim.js";
 import { assignedPlatform, platforms } from "./platforms.js";
 import { intervals, timetable, titleLimit } from "./schedule.js";
+import { enableLoadWait, leavesPartial, loadWaitHint } from "./load-wait.js";
 import { $ } from "./ui.js";
 
 const names = {
@@ -40,6 +41,9 @@ function summary(row) {
 // is set through the DOM, never as markup.
 export function schedulePanel(root, game, toast) {
   let shown;
+  // Routes seen leaving incomplete, so that the hint stays while the vehicle
+  // drives back. Only this session, never saved.
+  const seen = new Set();
   const name = (i) => game.sites[i].name;
   // Nothing to choose at a station with a single platform.
   const berths = (line) => {
@@ -82,7 +86,8 @@ export function schedulePanel(root, game, toast) {
               <label>Название <input data-title="${line.id}" maxlength="${titleLimit}" placeholder="Без названия" aria-label="Название линии ${name(line.a)} → ${name(line.b)}"></label>
               <label>Отправление <select aria-label="Интервал линии ${name(line.a)} → ${name(line.b)}" data-interval="${line.id}">${options}</select></label>
               ${berths(line)}
-              <p id="route${line.id}"></p></article>`;
+              <p id="route${line.id}"></p>
+              <p id="hint${line.id}" class="hint"></p></article>`;
           })
           .join("") || "<p>Линий пока нет.</p>";
       for (const input of root.querySelectorAll("[data-title]")) {
@@ -126,6 +131,28 @@ export function schedulePanel(root, game, toast) {
         };
     }
     for (const row of rows) {
+      const hint = $("#hint" + row.line.id);
+      const route = row.fleet[0].id;
+      if (row.fleet.some(leavesPartial)) seen.add(route);
+      const advice = loadWaitHint(row.fleet, seen.has(route));
+      const text = advice ? advice.text + "|" + advice.ids : "";
+      if (hint.dataset.shown !== text) {
+        hint.dataset.shown = text;
+        hint.replaceChildren();
+        if (advice) {
+          const button = document.createElement("button");
+          button.textContent = advice.action;
+          button.onclick = () => {
+            try {
+              enableLoadWait(game, advice.ids);
+              render();
+            } catch (error) {
+              toast(error.message);
+            }
+          };
+          hint.append(advice.text + " ", button);
+        }
+      }
       const node = $("#route" + row.line.id);
       const html = summary(row);
       if (node.dataset.shown !== html) {
