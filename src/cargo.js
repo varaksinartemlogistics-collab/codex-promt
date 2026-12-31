@@ -1,4 +1,5 @@
 import { isJunction } from "./junctions.js";
+import { maxDetour } from "./tranship.js";
 
 // Mass (t) and volume (m3) of one unit. Gameplay values, the spec sets none.
 export const cargoTypes = {
@@ -204,9 +205,13 @@ export function validCargo(game, accepts) {
       !count(batch.units) ||
       !batch.units ||
       !count(batch.value) ||
-      // No tariff pays more than 145 per unit of straight distance.
+      // No tariff pays more than 145 per unit of straight distance, or
+      // 145 * maxDetour for a transhipment paid by its chain.
       batch.value >
-        batch.units * (reach(game, batch.origin, batch.dest) * 145 + 1) ||
+        batch.units *
+          (reach(game, batch.origin, batch.dest) *
+            (batch.transfer ? 145 * maxDetour : 145) +
+            1) ||
       !count(batch.made) ||
       batch.made > game.tick ||
       typeof batch.transfer !== "boolean" ||

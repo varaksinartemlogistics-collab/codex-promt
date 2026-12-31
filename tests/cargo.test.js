@@ -12,6 +12,7 @@ import {
 import { encode, decode } from "../src/storage.js";
 import { market, orderValue } from "../src/market.js";
 import { writeOffBatch, yardCapacity, yardUsed } from "../src/cargo.js";
+import { maxDetour, paidReach } from "../src/tranship.js";
 
 // Map 1950. 1 quarry, 2 brick works, 0 and 3 towns. Town 0 is the hub.
 function network() {
@@ -141,9 +142,11 @@ test("town demand is booked from the first leg until consumption", () => {
   run(g, 10);
   assert.equal(market(g, 0, "brick").open, open - feeder.load);
   assert.equal(market(g, 3, "brick").inbound, 0);
+  // The chain 2 → 3 → 0 is a long detour, so the tariff is paid over the cap.
+  assert.equal(paidReach(g, feeder), maxDetour * reach(g, 2, 0));
   assert.equal(
     g.cargo.batches[0].value,
-    orderValue("brick", open, feeder.load, reach(g, 2, 0)),
+    orderValue("brick", open, feeder.load, paidReach(g, feeder)),
   );
   while (!feeder.trips) step(g);
   assert.equal(market(g, 0, "brick").inbound, 24);

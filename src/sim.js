@@ -82,6 +82,7 @@ import {
   titleLimit,
 } from "./schedule.js";
 import { construction } from "./planning.js";
+import { paidReach } from "./tranship.js";
 import {
   alignment,
   segment,
@@ -825,8 +826,11 @@ function depart(game, line) {
   if (!line.passenger && load) {
     if (isOnward(line)) loadFromYard(game, line, load);
     else {
-      // The price is fixed here, by the straight distance to the receiver.
-      const reach = span(game, originOf(line), destinationOf(line));
+      // The price is fixed here: by the straight distance to the receiver, or
+      // for a transhipment by the chain's route up to the cap (src/tranship.js).
+      const reach = line.via
+        ? paidReach(game, line)
+        : span(game, originOf(line), destinationOf(line));
       const value =
         order === undefined
           ? Math.floor(reach * load * factoryRate)
