@@ -9,8 +9,14 @@ import { distanceAt, trainLength } from "./crossings.js";
 import { isJunction, isSiding } from "./junctions.js";
 import { doublePath } from "./double-track.js";
 import { awaitsPlatform } from "./platforms.js";
+import { speed } from "./schedule.js";
 
 const epsilon = 1e-6;
+
+// Switch for the measurement script: without block sections a double track
+// takes one train per direction, as in the first slice of the second track.
+export let autoblock = true;
+export const setAutoblock = (on) => (autoblock = on);
 
 // Distance from A to every node. Links under an assigned route are immutable.
 const measured = new WeakMap();
@@ -47,11 +53,17 @@ export function sections(game, line) {
     }
     const path = way.slice(first, end + 1);
     // A section of double track: opposite trains do not obstruct each other.
-    if (doublePath(game, path)) path.double = true;
+    if (doublePath(game, path)) {
+      path.double = true;
+      // The last section has no siding at its end: followers may share it,
+      // kept apart by block sections.
+      if (end === last && autoblock) path.autoblock = true;
+    }
     return {
       path,
       start,
       slot: end < last ? way[end] + ">" + way[end + 1] : null,
+      autoblock: !!path.autoblock,
     };
   });
 }
@@ -157,10 +169,84 @@ function overlap(game, a, b) {
   );
 }
 
+// Block sections of a double track. A section of the last stretch of a route is
+// cut into blocks of this length (world units; the longest train, a locomotive
+// and five wagons, is 11.2 long). A shorter section is one block. Game value,
+// not from the design document: on a route of about 95 units 20 gives twice
+// the trips of 40 with six trains (docs/double-track.md).
+export const blockLength = 20;
+
+// The same double stretch run the same way: trains on it follow one another
+// block by block instead of excluding each other.
+export function follows(a, b) {
+  return (
+    !!a.autoblock &&
+    !!b.autoblock &&
+    a.length === b.length &&
+    a.every((node, i) => node === b[i])
+  );
+}
+
 function obstructs(game, holder, section) {
   return (
-    holder.tracks.some((path) => overlap(game, path, section.path)) ||
+    holder.tracks.some(
+      (path) =>
+        !follows(path, section.path) && overlap(game, path, section.path),
+    ) ||
     (!!section.slot && holder.slots.includes(section.slot))
+  );
+}
+
+// Simulation distance per world unit on this route.
+const scale = (line) => distanceAt(line, 1) - distanceAt(line, 0);
+const blockOf = (line, at) => Math.floor(at / (blockLength * scale(line)));
+
+// Where a train in the middle of its section is, counted from the section's
+// start. The train is taken to fill the distance behind that point.
+function place(game, line) {
+  const route = sections(game, line);
+  const section = route[current(line, route)];
+  return { section, at: travelled(line, line.distance) - section.start };
+}
+
+// The train ahead that keeps this one out of the block it is about to enter,
+// or undefined. A train may enter a block only when the tail of the train
+// ahead has left it. `head` is counted from the start of `section`.
+function blockedBy(game, line, section, head, standing) {
+  if (!section.autoblock) return;
+  const block = blockOf(line, head);
+  const own = standing ? 0 : place(game, line).at;
+  for (const other of game.lines) {
+    if (
+      other === line ||
+      other.mode !== "rail" ||
+      other.wait ||
+      other.queuedAt != null
+    )
+      continue;
+    const { section: there, at } = place(game, other);
+    if (!follows(there.path, section.path)) continue;
+    if (standing ? at < own : at <= own) continue;
+    if (block >= blockOf(other, at - trainLength(other))) return other;
+  }
+}
+
+// Does this train wait for a block section to be freed ahead of it? Shown in
+// the vehicle panel.
+export function blockWait(game, line) {
+  if (line.mode !== "rail" || line.wait) return false;
+  if (line.queuedAt != null) {
+    const { section } = wanted(game, line);
+    return (
+      !!section.autoblock &&
+      !others(game, line).some((h) => obstructs(game, h, section)) &&
+      !!blockedBy(game, line, section, 0, true)
+    );
+  }
+  const { section, at } = place(game, line);
+  return (
+    !!section.autoblock &&
+    !!blockedBy(game, line, section, at + speed(line.mode), false)
   );
 }
 
@@ -242,6 +328,7 @@ export function requestTrack(game, line) {
   const want = wanted(game, line);
   const holders = others(game, line);
   if (holders.some((h) => obstructs(game, h, want.section))) return false;
+  if (blockedBy(game, line, want.section, 0, true)) return false;
   if (!grant(game, holders, want)) return false;
   const starting = atTerminal(game, line);
   for (const other of game.lines) {
@@ -283,10 +370,16 @@ export function passSidings(game, line, next) {
   if (line.queuedAt != null) return requestTrack(game, line);
   const from = travelled(line, line.distance),
     to = travelled(line, next);
-  const boundary = sections(game, line).find(
+  const route = sections(game, line);
+  const boundary = route.find(
     ({ start }) => start > from + epsilon && start <= to + epsilon,
   );
-  if (!boundary) return true;
+  if (!boundary) {
+    // On a block section the train stops short of a block still taken ahead.
+    const section = route[current(line, route)];
+    if (!section.autoblock) return true;
+    return !blockedBy(game, line, section, to - section.start, false);
+  }
   line.distance = travelled(line, boundary.start);
   return requestTrack(game, line);
 }

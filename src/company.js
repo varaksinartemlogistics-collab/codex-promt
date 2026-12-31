@@ -13,7 +13,7 @@ import {
   yardUsed,
 } from "./cargo.js";
 import { journal } from "./cargo-panel.js";
-import { sidingWait } from "./blocks.js";
+import { blockWait, sidingWait } from "./blocks.js";
 import { held } from "./schedule.js";
 import { schedulePanel } from "./schedule-panel.js";
 import { Plane, Raycaster, Vector2, Vector3 } from "three";
@@ -451,6 +451,7 @@ export function company({
       const { busy, total } = platformStatus(game, at);
       if (busy >= total) return "Ждёт платформу · " + name(at);
     }
+    if (blockWait(game, l)) return "Ждёт блок-участок";
     if (l.queuedAt == null) return "";
     const siding = sidingWait(game, l);
     return siding === undefined
