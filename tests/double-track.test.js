@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import {
   build,
@@ -17,6 +17,8 @@ import {
 import { addJunction } from "../src/junctions.js";
 import { liftConflict, sections } from "../src/blocks.js";
 import { doubleTrackCost } from "../src/double-track.js";
+import { doubleProblem, secondTrackConflict } from "../src/double-track.js";
+import { alignment } from "../src/alignment.js";
 import { secondTracks } from "../src/double-visual.js";
 import { report } from "../src/finance.js";
 import { encode, decode } from "../src/storage.js";
@@ -301,6 +303,101 @@ test("lifting a second track that is not there is refused", () => {
   assert.equal(links[0].double, true);
   assert.equal(links[1].double, undefined);
 });
+
+test("a second track is checked for room beside the link", () => {
+  // A railway beside the existing road between the same stations shares the
+  // corridor: the paired road does not stand in the way of a second track.
+  {
+    const { g, link } = direct();
+    assert.equal(secondTrackConflict(g, link), null);
+    buildSecondTrack(g, link);
+    assert.equal(link.double, true);
+  }
+  // A plain node just off the line: the shifted track would pass through it.
+  {
+    const { g, link } = direct();
+    // Left of Берёзов → Северск, 2.5 from the line: the line itself is clear
+    // (2.2), the second track shifted 1.9 would hit it.
+    const path = alignment(g, link);
+    const a = path[0],
+      b = path.at(-1);
+    const dx = b.x - a.x,
+      dz = b.z - a.z,
+      size = Math.hypot(dx, dz);
+    const at = {
+      x: (a.x + b.x) / 2 + (2.5 * dz) / size,
+      z: (a.z + b.z) / 2 - (2.5 * dx) / size,
+    };
+    const node = addJunction(g, "rail", at);
+    const before = JSON.stringify(g);
+    assert.match(doubleProblem(g, link), /проходит через объект «Узел 1»/);
+    assert.throws(() => buildSecondTrack(g, link), /проходит через объект/);
+    assert.equal(JSON.stringify(g), before);
+    assert.equal(link.double, undefined);
+    assert.equal(node, 9);
+  }
+  // Another track running along the left side: it was legal to build (farther
+  // than 2.16 from the line), but the second track would run into it.
+  {
+    const { g, link } = direct();
+    const { side } = beside(g, link);
+    const near = addJunction(g, "rail", side(0.35, 3.2));
+    const far = addJunction(g, "rail", side(0.65, 3.2));
+    build(g, near, far, "rail", 0);
+    const message = doubleProblem(g, link);
+    assert.match(message, /Второй путь (проходит|накладывается)/g);
+    const before = JSON.stringify(g);
+    assert.throws(
+      () => buildSecondTrack(g, link),
+      /Второй путь (проходит|накладывается)/g,
+    );
+    assert.equal(JSON.stringify(g), before);
+    // Its own second track goes further left, away from the line: free.
+    const other = g.links.find(
+      (l) => l.mode === "rail" && l.a === near && l.b === far,
+    );
+    assert.equal(secondTrackConflict(g, other), null);
+  }
+  // A track whose bend brings its middle to the shifted course: twice as
+  // close as allowed to the line itself, but hidden from the line's checks.
+  {
+    const game = {
+      sites: [
+        { x: 0, z: -20, type: "junction", mode: "rail", name: "Узел 1" },
+        { x: 0, z: 20, type: "junction", mode: "rail", name: "Узел 2" },
+        { x: -5, z: -10, type: "junction", mode: "rail", name: "Узел 3" },
+        { x: -5, z: 10, type: "junction", mode: "rail", name: "Узел 4" },
+      ],
+      links: [],
+    };
+    const main = { mode: "rail", a: 0, b: 1, bend: 0 };
+    const other = { mode: "rail", a: 2, b: 3, bend: 0.2 };
+    game.links = [main, other];
+    assert.equal(secondTrackConflict(game, main), null);
+    other.bend = -0.3;
+    assert.equal(
+      secondTrackConflict(game, main),
+      "Второй путь накладывается на рельсы",
+    );
+  }
+});
+
+// Points beside the line of a direct link: `t` along it from Берёзов to
+// Северск, `d` to the left of that direction (negative to the right).
+function beside(g, link) {
+  const path = alignment(g, link);
+  const a = path[0],
+    b = path.at(-1);
+  const dx = b.x - a.x,
+    dz = b.z - a.z,
+    size = Math.hypot(dx, dz);
+  return {
+    side: (t, d) => ({
+      x: a.x + t * dx + (d * dz) / size,
+      z: a.z + t * dz - (d * dx) / size,
+    }),
+  };
+}
 
 test("the second track is drawn once per double link", () => {
   assert.equal(secondTracks(line().g).count, 0);
