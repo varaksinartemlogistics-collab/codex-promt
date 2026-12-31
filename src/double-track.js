@@ -38,6 +38,15 @@ export function doubleProblem(game, link) {
   if (game.balance < doubleTrackCost) return "Недостаточно средств";
 }
 
+// Why the second track cannot be lifted, or undefined. The link, the lines and
+// the trains stay: only the flag goes, and with it the separate track.
+export function singleProblem(game, link) {
+  if (!game.links.includes(link)) return "Участок больше не существует";
+  if (link.mode !== "rail")
+    return "Второй путь бывает только на железной дороге";
+  if (!isDouble(link)) return "Участок и так однопутный";
+}
+
 // Sideways shift of a train's point on a double link. Each link has the drawn
 // track, used by trains from A to B, and a second one on the left of that
 // direction, used by trains from B to A. `s` is the distance from the start of

@@ -253,6 +253,33 @@ export function blockWait(game, line) {
   );
 }
 
+// Lifting the second track of a link: which two trains would then share a
+// section? A double section promises that opponents do not obstruct each
+// other, and a train already inside keeps what it holds, so the flag may go
+// only while no two trains then meet. Read by the "Участки" panel and by
+// `removeSecondTrack`; the flag is put back before anything else looks at it.
+export function liftConflict(game, link) {
+  const double = link.double;
+  delete link.double;
+  try {
+    const held = [];
+    for (const line of game.lines) {
+      const state = holding(game, line);
+      if (state && !state.held) held.push({ line, tracks: state.tracks });
+    }
+    for (let i = 0; i < held.length; i++)
+      for (let j = i + 1; j < held.length; j++)
+        if (
+          held[i].tracks.some((a) =>
+            held[j].tracks.some((b) => overlap(game, a, b)),
+          )
+        )
+          return [held[i].line, held[j].line];
+  } finally {
+    if (double) link.double = double;
+  }
+}
+
 // Banker's check: every train on the line must still be able to finish, one
 // after another. Terminals hold any number of trains, so a finished train
 // frees everything it had. This is what rules out deadlocks.

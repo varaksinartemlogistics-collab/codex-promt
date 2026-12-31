@@ -50,8 +50,18 @@ import {
   validJunction,
   validSiding,
 } from "./junctions.js";
-import { doubleProblem, doubleTrackCost, validDouble } from "./double-track.js";
-import { passSidings, requestTrack, sidingWait } from "./blocks.js";
+import {
+  doubleProblem,
+  doubleTrackCost,
+  singleProblem,
+  validDouble,
+} from "./double-track.js";
+import {
+  liftConflict,
+  passSidings,
+  requestTrack,
+  sidingWait,
+} from "./blocks.js";
 import {
   batchOnLine,
   createBatch,
@@ -331,6 +341,24 @@ export function buildSecondTrack(game, link) {
   requireState(!problem, problem);
   link.double = true;
   book(game, "Строительство второго пути", -doubleTrackCost);
+  return link;
+}
+
+// Lift the second track. Lines and trains stay; the section stops holding off
+// an opposing train at once, so it may not be lifted under two trains that
+// would then meet (src/blocks.js, liftConflict). No refund: like a demolished
+// link, what was built is not paid back.
+export function removeSecondTrack(game, link) {
+  const problem = singleProblem(game, link);
+  requireState(!problem, problem);
+  const meet = liftConflict(game, link);
+  requireState(
+    !meet,
+    "Поезда линий " +
+      meet?.map(({ id }) => "№" + id).join(" и ") +
+      " сейчас сходятся на участке",
+  );
+  delete link.double;
   return link;
 }
 

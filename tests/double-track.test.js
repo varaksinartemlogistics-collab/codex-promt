@@ -9,12 +9,13 @@ import {
   insertSiding,
   newGame,
   rebuild,
+  removeSecondTrack,
   step,
   upgradeSiding,
   validate,
 } from "../src/sim.js";
 import { addJunction } from "../src/junctions.js";
-import { sections } from "../src/blocks.js";
+import { liftConflict, sections } from "../src/blocks.js";
 import { doubleTrackCost } from "../src/double-track.js";
 import { secondTracks } from "../src/double-visual.js";
 import { report } from "../src/finance.js";
@@ -226,6 +227,79 @@ test("a rebuilt link stays double", () => {
   const { g, links } = line({ double: 3 });
   const next = rebuild(g, links[1], 0.2);
   assert.equal(next.double, true);
+});
+
+test("lifting the second track makes the link single again", () => {
+  const { g, links } = line({ double: 3 });
+  const before = g.balance;
+  assert.equal(removeSecondTrack(g, links[1]), links[1]);
+  assert.equal("double" in links[1], false);
+  assert.equal(g.balance, before, "lifting is free and pays nothing back");
+  assert.equal(g.links.filter((l) => l.double).length, 2);
+  fleet(g, 2);
+  // One single link in the route is enough: the old blocking is back.
+  assert.equal(together(g, 2000), 0);
+  const copy = decode(encode(g));
+  assert.equal("double" in copy.links[g.links.indexOf(links[1])], false);
+  for (let i = 0; i < 1000; i++) {
+    crowd(g);
+    crowd(copy);
+    step(g);
+    step(copy);
+  }
+  assert.deepEqual(copy, g);
+});
+
+test("a second track is not lifted under two trains that would meet", () => {
+  const { g, links } = line({ double: 3 });
+  fleet(g, 4);
+  let meet;
+  for (let t = 0; t < 3000; t++) {
+    meet = liftConflict(g, links[1]);
+    if (meet) break;
+    crowd(g);
+    step(g);
+  }
+  assert.ok(meet, "two trains meet on the stretch");
+  const before = structuredClone(g);
+  assert.throws(() => removeSecondTrack(g, links[1]), /сходятся на участке/);
+  assert.deepEqual(g, before);
+  // The flag is back in place after the check, on the very same object.
+  assert.equal(links[1].double, true);
+  // The refusal goes away as soon as the trains part.
+  let lifted = false;
+  for (let t = 0; t < 3000 && !lifted; t++) {
+    if (!liftConflict(g, links[1])) {
+      removeSecondTrack(g, links[1]);
+      lifted = true;
+    } else {
+      crowd(g);
+      step(g);
+    }
+  }
+  assert.ok(lifted, "the stretch clears");
+  const trips = g.lines.reduce((n, l) => n + l.trips, 0);
+  run(g, 1500, () => assertSameDirectionSeparated(g));
+  validate(structuredClone(g));
+  assert.ok(g.lines.reduce((n, l) => n + l.trips, 0) > trips);
+});
+
+test("lifting a second track that is not there is refused", () => {
+  const { g, links } = line({ double: 1 });
+  const road = g.links.find((l) => l.mode === "road");
+  const snapshot = () => JSON.stringify(g);
+  const before = snapshot();
+  assert.throws(() => removeSecondTrack(g, links[1]), /и так однопутный/);
+  assert.throws(() => removeSecondTrack(g, { ...links[0] }), /не существует/);
+  assert.equal(snapshot(), before);
+  // A road link is never double in a valid game, but the check does not
+  // rely on loading: a forged flag is refused too.
+  const forged = { ...road, double: true };
+  const fake = { ...g, links: [...g.links, forged] };
+  assert.throws(() => removeSecondTrack(fake, forged), /только на железной/);
+  assert.equal(forged.double, true);
+  assert.equal(links[0].double, true);
+  assert.equal(links[1].double, undefined);
 });
 
 test("the second track is drawn once per double link", () => {

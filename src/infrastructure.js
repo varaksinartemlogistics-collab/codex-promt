@@ -7,9 +7,11 @@ import {
   linesUsingLink,
   previewRebuild,
   rebuild,
+  removeSecondTrack,
 } from "./sim.js";
 import { sidingCost } from "./junctions.js";
 import { doubleProblem, doubleTrackCost } from "./double-track.js";
+import { liftConflict } from "./blocks.js";
 import { splice } from "./splice.js";
 import { $, money } from "./ui.js";
 
@@ -72,8 +74,41 @@ export function infrastructure({
     const box = $("#double-box");
     box.hidden = false;
     if (link.double) {
-      box.innerHTML = `<small>ВТОРОЙ ПУТЬ</small><p id="double-status">Участок двухпутный: встречные поезда не мешают друг другу, попутные идут по одному.</p>`;
-      return () => {};
+      box.innerHTML = `<small>ВТОРОЙ ПУТЬ</small>
+        <p id="double-status" aria-live="polite"></p>
+        <button id="single-track">Снять второй путь</button>
+        <div id="single-confirmation" hidden>
+          <p>Второй путь разберут, стоимость строительства не возвращается. Линии и поезда останутся, встречные снова будут ждать друг друга.</p>
+          <button id="confirm-single">Подтвердить снос второго пути</button>
+          <button id="cancel-single">Оставить второй путь</button>
+        </div>`;
+      const button = $("#single-track");
+      const confirmation = $("#single-confirmation");
+      button.onclick = () => {
+        confirmation.hidden = false;
+        refresh();
+        $("#cancel-single").focus();
+      };
+      $("#cancel-single").onclick = () => {
+        confirmation.hidden = true;
+        refresh();
+        button.focus();
+      };
+      $("#confirm-single").onclick = () =>
+        commit(() => removeSecondTrack(g, link), "Второй путь снят");
+      function refresh() {
+        const meet = liftConflict(g, link);
+        const status = meet
+          ? "Поезда линий " +
+            meet.map(({ id }) => "№" + id).join(" и ") +
+            " сейчас сходятся на участке. Снять второй путь можно, когда они разойдутся."
+          : "Участок двухпутный: встречные поезда не мешают друг другу. Линии и поезда можно не снимать.";
+        if ($("#double-status").textContent !== status)
+          $("#double-status").textContent = status;
+        button.disabled = !!meet || !confirmation.hidden;
+      }
+      refresh();
+      return refresh;
     }
     box.innerHTML = `<small>ВТОРОЙ ПУТЬ</small>
       <p id="double-status" aria-live="polite"></p>

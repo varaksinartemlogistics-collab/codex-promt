@@ -4,6 +4,7 @@ import {
   build,
   buildSecondTrack,
   buy,
+  demolish,
   insertJunction,
   newGame,
   setLoadingLimit,
@@ -686,6 +687,39 @@ try {
     .first()
     .waitFor({ state: "attached" });
   await page.screenshot({ path: "artifacts/autoblock.png" });
+  await click("#close");
+  // Lifting the second track: the link stays, the extra track goes away.
+  const lift = newGame(1950);
+  lift.balance = 100_000_000;
+  lift.ledger[0].amount = 5_000_000;
+  lift.ledger.push({ tick: 0, label: "Тестовый взнос", amount: 95_000_000 });
+  demolish(lift, lift.links[1]);
+  buildSecondTrack(lift, build(lift, 0, 6, "rail", 0));
+  writeFileSync("artifacts/single-track.json", encode(lift));
+  await page.reload();
+  await click("#pause");
+  await click("#files");
+  await page.locator("#upload").setInputFiles("artifacts/single-track.json");
+  await page.getByText("Карта №1950 открыта", { exact: true }).last().waitFor();
+  await click("#infra");
+  await page.locator("#segment").selectOption({ index: lift.links.length - 1 });
+  assert.match(
+    await page.locator("#double-status").textContent(),
+    /двухпутный/,
+  );
+  await click("#single-track");
+  assert.equal(await page.locator("#single-confirmation").isVisible(), true);
+  await page.screenshot({ path: "artifacts/single-track.png" });
+  await click("#cancel-single");
+  assert.equal(await page.locator("#single-confirmation").isVisible(), false);
+  await click("#single-track");
+  await click("#confirm-single");
+  await page.getByText("Второй путь снят", { exact: true }).waitFor();
+  assert.equal(await page.locator("#single-track").count(), 0);
+  assert.match(
+    await page.locator("#double-status").textContent(),
+    /Поезда можно не снимать/,
+  );
   await click("#close");
   // Road lamps after loading: a node with two branches, saved at three ticks.
   const crossing = newGame(1950);
