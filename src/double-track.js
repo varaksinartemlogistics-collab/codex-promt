@@ -2,6 +2,8 @@
 // `double: true` on the link. Trains of opposite directions then use separate
 // tracks of a fully double section (see blocks.js); trains of one direction
 // still share one block.
+import { alignment } from "./alignment.js";
+import { pathConflict } from "./planning.js";
 
 // Game value, not from the design document.
 export const doubleTrackCost = 400_000;
@@ -36,6 +38,42 @@ export function doubleProblem(game, link) {
     return "Второй путь строится только на железной дороге";
   if (isDouble(link)) return "Участок уже двухпутный";
   if (game.balance < doubleTrackCost) return "Недостаточно средств";
+  return secondTrackConflict(game, link) ?? undefined;
+}
+
+// The drawn second track: the link's own course moved `gauge` to the left of
+// the direction A → B, with the turn taken from the neighbouring points (the
+// same side as the drawing in src/double-visual.js).
+export function secondTrackPath(game, link) {
+  const points = alignment(game, link);
+  return points.map((p, i) => {
+    const prev = points[Math.max(0, i - 1)],
+      next = points[Math.min(points.length - 1, i + 1)];
+    const dx = next.x - prev.x,
+      dz = next.z - prev.z,
+      size = Math.hypot(dx, dz) || 1;
+    return { x: p.x + (gauge * dz) / size, z: p.z - (gauge * dx) / size };
+  });
+}
+
+// Does the shifted course fit: no building and no other link on its way?
+export function secondTrackConflict(game, link) {
+  return pathConflict(
+    game,
+    link,
+    secondTrackPath(game, link),
+    "Второй путь",
+    7.7 - gauge,
+  );
+}
+
+// Why the second track cannot be lifted, or undefined. The link, the lines and
+// the trains stay: only the flag goes, and with it the separate track.
+export function singleProblem(game, link) {
+  if (!game.links.includes(link)) return "Участок больше не существует";
+  if (link.mode !== "rail")
+    return "Второй путь бывает только на железной дороге";
+  if (!isDouble(link)) return "Участок и так однопутный";
 }
 
 // Sideways shift of a train's point on a double link. Each link has the drawn

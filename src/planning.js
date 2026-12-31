@@ -66,6 +66,35 @@ function overlaps(path, other, sharedPair) {
   }
   return false;
 }
+// The same checks for a course of its own, such as the second track beside a
+// link: the reason it does not fit, or null. `margin` is the room kept from a
+// building's centre: a line beside the link may come `gauge` closer than the
+// link itself could be built.
+export function pathConflict(game, link, path, label = "Трасса", margin = 7.7) {
+  for (const [i, s] of game.sites.entries()) {
+    if (i === link.a || i === link.b) continue;
+    if (clearance(s, path) < (s.type === "junction" ? 2.2 : margin))
+      return label + " проходит через объект «" + s.name + "»";
+  }
+  for (const other of game.links) {
+    if (other === link) continue;
+    // A road and a railway between the same two points share the corridor.
+    const paired =
+      (link.a === other.a && link.b === other.b) ||
+      (link.a === other.b && link.b === other.a);
+    if (paired) continue;
+    const existing = alignment(game, other);
+    if (bridgeConflict(path, existing) || bridgeConflict(existing, path))
+      return "На мосту не хватает места для второго пути";
+    if (overlaps(path, existing, false)) {
+      return other.mode === "road"
+        ? label + " накладывается на дорогу"
+        : label + " накладывается на рельсы";
+    }
+  }
+  return null;
+}
+
 export function inspectPlan(game, link) {
   const { a, b, mode } = link;
   const path = alignment(game, link);

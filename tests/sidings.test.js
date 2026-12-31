@@ -198,32 +198,36 @@ test("trains at a siding never occupy the same spot on screen", () => {
   const scene = new Scene(),
     draw = createTraffic(scene, g);
   let together = 0;
+  // Drawn cars are instances of the shared meshes; loads are separate ones.
+  const drawnCars = () => {
+    const cars = [];
+    for (const mesh of scene.children) {
+      if (!mesh.visible || mesh.name.startsWith("load/")) continue;
+      const array = mesh.instanceMatrix.array;
+      for (let i = 0; i < mesh.count; i++)
+        cars.push({ x: array[i * 16 + 12], z: array[i * 16 + 14] });
+    }
+    return cars;
+  };
   run(g, 3000, () => {
     crowd(g);
+    // Terminals hold any number of trains in one spot, so only trains well
+    // out on the line are drawn and compared.
+    const all = g.lines;
+    g.lines = all.filter(
+      (line) => line.distance >= 3 && line.distance <= line.length - 3,
+    );
     draw();
+    g.lines = all;
     for (const node of [g.sites[near], g.sites[far]]) {
-      // Terminals hold any number of trains in one spot, so only trains well
-      // out on the line are compared.
-      const cars = g.lines.flatMap((l, train) =>
-        l.distance < 3 || l.distance > l.length - 3
-          ? []
-          : scene.children
-              .slice(train * 4, train * 4 + 4)
-              .filter(
-                (car) =>
-                  car.visible &&
-                  Math.hypot(car.position.x - node.x, car.position.z - node.z) <
-                    4,
-              )
-              .map((car) => ({ car, train })),
+      const cars = drawnCars().filter(
+        (car) => Math.hypot(car.x - node.x, car.z - node.z) < 4,
       );
-      for (const a of cars)
-        for (const b of cars) {
-          if (a.train >= b.train) continue;
-          const gap = Math.hypot(
-            a.car.position.x - b.car.position.x,
-            a.car.position.z - b.car.position.z,
-          );
+      for (let i = 0; i < cars.length; i++)
+        for (let j = i + 1; j < cars.length; j++) {
+          const a = cars[i],
+            b = cars[j];
+          const gap = Math.hypot(a.x - b.x, a.z - b.z);
           // Car bodies are 0.71 wide.
           assert.ok(gap > 0.72, `cars overlap at tick ${g.tick}: ${gap}`);
           together++;

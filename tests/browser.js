@@ -4,6 +4,7 @@ import {
   build,
   buildSecondTrack,
   buy,
+  demolish,
   insertJunction,
   newGame,
   setLoadingLimit,
@@ -687,6 +688,39 @@ try {
     .waitFor({ state: "attached" });
   await page.screenshot({ path: "artifacts/autoblock.png" });
   await click("#close");
+  // Lifting the second track: the link stays, the extra track goes away.
+  const lift = newGame(1950);
+  lift.balance = 100_000_000;
+  lift.ledger[0].amount = 5_000_000;
+  lift.ledger.push({ tick: 0, label: "Тестовый взнос", amount: 95_000_000 });
+  demolish(lift, lift.links[1]);
+  buildSecondTrack(lift, build(lift, 0, 6, "rail", 0));
+  writeFileSync("artifacts/single-track.json", encode(lift));
+  await page.reload();
+  await click("#pause");
+  await click("#files");
+  await page.locator("#upload").setInputFiles("artifacts/single-track.json");
+  await page.getByText("Карта №1950 открыта", { exact: true }).last().waitFor();
+  await click("#infra");
+  await page.locator("#segment").selectOption({ index: lift.links.length - 1 });
+  assert.match(
+    await page.locator("#double-status").textContent(),
+    /двухпутный/,
+  );
+  await click("#single-track");
+  assert.equal(await page.locator("#single-confirmation").isVisible(), true);
+  await page.screenshot({ path: "artifacts/single-track.png" });
+  await click("#cancel-single");
+  assert.equal(await page.locator("#single-confirmation").isVisible(), false);
+  await click("#single-track");
+  await click("#confirm-single");
+  await page.getByText("Второй путь снят", { exact: true }).waitFor();
+  assert.equal(await page.locator("#single-track").count(), 0);
+  assert.match(
+    await page.locator("#double-status").textContent(),
+    /Поезда можно не снимать/,
+  );
+  await click("#close");
   // Road lamps after loading: a node with two branches, saved at three ticks.
   const crossing = newGame(1950);
   insertJunction(crossing, crossing.links[1], 0.5);
@@ -762,6 +796,19 @@ try {
     /полный цикл 528 шагов/,
   );
   await page.screenshot({ path: "artifacts/signal-timing.png" });
+  // One approach with its own green: the other three keep 120.
+  assert.equal(await page.locator("[data-approach] option:checked").count(), 4);
+  await page.locator("[data-approach]").first().selectOption("30");
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#signal-note")
+      .textContent.includes("полный цикл 438 шагов"),
+  );
+  assert.equal(
+    await page.locator("[data-approach]").first().inputValue(),
+    "30",
+  );
+  await page.screenshot({ path: "artifacts/signal-approach.png" });
   await click("#close");
   // Performance monitor: hidden by default, F3 and the button toggle it, the
   // numbers are real, the setting survives a reload outside the save.
@@ -828,6 +875,40 @@ try {
   await perf.waitFor();
   await page.keyboard.press("F3");
   assert.ok(await perf.isHidden());
+  // Graphics quality: the menu switches the profile, the choice is remembered
+  // in the browser and wins over the ?low address on the next start.
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("te-graphics")),
+    null,
+  );
+  await click("#menu");
+  const graphics = page.locator("#graphics");
+  await graphics.waitFor();
+  assert.equal(await graphics.inputValue(), process.env.HIGH ? "high" : "low");
+  assert.match(
+    await page.locator("#graphics-note").textContent(),
+    /Разрешение/,
+  );
+  await graphics.selectOption("high");
+  await page.getByText("Качество графики: Высокая", { exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("te-graphics")),
+    "high",
+  );
+  assert.match(await page.locator("#graphics-note").textContent(), /1,5×/);
+  await page.screenshot({ path: "artifacts/graphics.png" });
+  await click("#close");
+  await page.reload();
+  await click("#menu");
+  assert.equal(await page.locator("#graphics").inputValue(), "high");
+  await page.locator("#graphics").selectOption("low");
+  await page.getByText("Качество графики: Низкая", { exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(() => localStorage.getItem("te-graphics")),
+    "low",
+  );
+  assert.match(await page.locator("#graphics-note").textContent(), /без теней/);
+  await click("#close");
   await page.close();
   const file = await browser.newPage();
   file.on("pageerror", (err) => errors.push(err.message));

@@ -159,7 +159,8 @@ export function trial(
   return { stalled, longest, trips };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+import { pathToFileURL } from "node:url";
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [from = 0, to = 50, ticks = 30000, window = 12000] = process.argv
     .slice(2)
     .map(Number);

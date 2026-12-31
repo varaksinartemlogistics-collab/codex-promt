@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import {
   build,
@@ -9,13 +9,16 @@ import {
   insertSiding,
   newGame,
   rebuild,
+  removeSecondTrack,
   step,
   upgradeSiding,
   validate,
 } from "../src/sim.js";
 import { addJunction } from "../src/junctions.js";
-import { sections } from "../src/blocks.js";
+import { liftConflict, sections } from "../src/blocks.js";
 import { doubleTrackCost } from "../src/double-track.js";
+import { doubleProblem, secondTrackConflict } from "../src/double-track.js";
+import { alignment } from "../src/alignment.js";
 import { secondTracks } from "../src/double-visual.js";
 import { report } from "../src/finance.js";
 import { encode, decode } from "../src/storage.js";
@@ -227,6 +230,174 @@ test("a rebuilt link stays double", () => {
   const next = rebuild(g, links[1], 0.2);
   assert.equal(next.double, true);
 });
+
+test("lifting the second track makes the link single again", () => {
+  const { g, links } = line({ double: 3 });
+  const before = g.balance;
+  assert.equal(removeSecondTrack(g, links[1]), links[1]);
+  assert.equal("double" in links[1], false);
+  assert.equal(g.balance, before, "lifting is free and pays nothing back");
+  assert.equal(g.links.filter((l) => l.double).length, 2);
+  fleet(g, 2);
+  // One single link in the route is enough: the old blocking is back.
+  assert.equal(together(g, 2000), 0);
+  const copy = decode(encode(g));
+  assert.equal("double" in copy.links[g.links.indexOf(links[1])], false);
+  for (let i = 0; i < 1000; i++) {
+    crowd(g);
+    crowd(copy);
+    step(g);
+    step(copy);
+  }
+  assert.deepEqual(copy, g);
+});
+
+test("a second track is not lifted under two trains that would meet", () => {
+  const { g, links } = line({ double: 3 });
+  fleet(g, 4);
+  let meet;
+  for (let t = 0; t < 3000; t++) {
+    meet = liftConflict(g, links[1]);
+    if (meet) break;
+    crowd(g);
+    step(g);
+  }
+  assert.ok(meet, "two trains meet on the stretch");
+  const before = structuredClone(g);
+  assert.throws(() => removeSecondTrack(g, links[1]), /сходятся на участке/);
+  assert.deepEqual(g, before);
+  // The flag is back in place after the check, on the very same object.
+  assert.equal(links[1].double, true);
+  // The refusal goes away as soon as the trains part.
+  let lifted = false;
+  for (let t = 0; t < 3000 && !lifted; t++) {
+    if (!liftConflict(g, links[1])) {
+      removeSecondTrack(g, links[1]);
+      lifted = true;
+    } else {
+      crowd(g);
+      step(g);
+    }
+  }
+  assert.ok(lifted, "the stretch clears");
+  const trips = g.lines.reduce((n, l) => n + l.trips, 0);
+  run(g, 1500, () => assertSameDirectionSeparated(g));
+  validate(structuredClone(g));
+  assert.ok(g.lines.reduce((n, l) => n + l.trips, 0) > trips);
+});
+
+test("lifting a second track that is not there is refused", () => {
+  const { g, links } = line({ double: 1 });
+  const road = g.links.find((l) => l.mode === "road");
+  const snapshot = () => JSON.stringify(g);
+  const before = snapshot();
+  assert.throws(() => removeSecondTrack(g, links[1]), /и так однопутный/);
+  assert.throws(() => removeSecondTrack(g, { ...links[0] }), /не существует/);
+  assert.equal(snapshot(), before);
+  // A road link is never double in a valid game, but the check does not
+  // rely on loading: a forged flag is refused too.
+  const forged = { ...road, double: true };
+  const fake = { ...g, links: [...g.links, forged] };
+  assert.throws(() => removeSecondTrack(fake, forged), /только на железной/);
+  assert.equal(forged.double, true);
+  assert.equal(links[0].double, true);
+  assert.equal(links[1].double, undefined);
+});
+
+test("a second track is checked for room beside the link", () => {
+  // A railway beside the existing road between the same stations shares the
+  // corridor: the paired road does not stand in the way of a second track.
+  {
+    const { g, link } = direct();
+    assert.equal(secondTrackConflict(g, link), null);
+    buildSecondTrack(g, link);
+    assert.equal(link.double, true);
+  }
+  // A plain node just off the line: the shifted track would pass through it.
+  {
+    const { g, link } = direct();
+    // Left of Берёзов → Северск, 2.5 from the line: the line itself is clear
+    // (2.2), the second track shifted 1.9 would hit it.
+    const path = alignment(g, link);
+    const a = path[0],
+      b = path.at(-1);
+    const dx = b.x - a.x,
+      dz = b.z - a.z,
+      size = Math.hypot(dx, dz);
+    const at = {
+      x: (a.x + b.x) / 2 + (2.5 * dz) / size,
+      z: (a.z + b.z) / 2 - (2.5 * dx) / size,
+    };
+    const node = addJunction(g, "rail", at);
+    const before = JSON.stringify(g);
+    assert.match(doubleProblem(g, link), /проходит через объект «Узел 1»/);
+    assert.throws(() => buildSecondTrack(g, link), /проходит через объект/);
+    assert.equal(JSON.stringify(g), before);
+    assert.equal(link.double, undefined);
+    assert.equal(node, 9);
+  }
+  // Another track running along the left side: it was legal to build (farther
+  // than 2.16 from the line), but the second track would run into it.
+  {
+    const { g, link } = direct();
+    const { side } = beside(g, link);
+    const near = addJunction(g, "rail", side(0.35, 3.2));
+    const far = addJunction(g, "rail", side(0.65, 3.2));
+    build(g, near, far, "rail", 0);
+    const message = doubleProblem(g, link);
+    assert.match(message, /Второй путь (проходит|накладывается)/g);
+    const before = JSON.stringify(g);
+    assert.throws(
+      () => buildSecondTrack(g, link),
+      /Второй путь (проходит|накладывается)/g,
+    );
+    assert.equal(JSON.stringify(g), before);
+    // Its own second track goes further left, away from the line: free.
+    const other = g.links.find(
+      (l) => l.mode === "rail" && l.a === near && l.b === far,
+    );
+    assert.equal(secondTrackConflict(g, other), null);
+  }
+  // A track whose bend brings its middle to the shifted course: twice as
+  // close as allowed to the line itself, but hidden from the line's checks.
+  {
+    const game = {
+      sites: [
+        { x: 0, z: -20, type: "junction", mode: "rail", name: "Узел 1" },
+        { x: 0, z: 20, type: "junction", mode: "rail", name: "Узел 2" },
+        { x: -5, z: -10, type: "junction", mode: "rail", name: "Узел 3" },
+        { x: -5, z: 10, type: "junction", mode: "rail", name: "Узел 4" },
+      ],
+      links: [],
+    };
+    const main = { mode: "rail", a: 0, b: 1, bend: 0 };
+    const other = { mode: "rail", a: 2, b: 3, bend: 0.2 };
+    game.links = [main, other];
+    assert.equal(secondTrackConflict(game, main), null);
+    other.bend = -0.3;
+    assert.equal(
+      secondTrackConflict(game, main),
+      "Второй путь накладывается на рельсы",
+    );
+  }
+});
+
+// Points beside the line of a direct link: `t` along it from Берёзов to
+// Северск, `d` to the left of that direction (negative to the right).
+function beside(g, link) {
+  const path = alignment(g, link);
+  const a = path[0],
+    b = path.at(-1);
+  const dx = b.x - a.x,
+    dz = b.z - a.z,
+    size = Math.hypot(dx, dz);
+  return {
+    side: (t, d) => ({
+      x: a.x + t * dx + (d * dz) / size,
+      z: a.z + t * dz - (d * dx) / size,
+    }),
+  };
+}
 
 test("the second track is drawn once per double link", () => {
   assert.equal(secondTracks(line().g).count, 0);
