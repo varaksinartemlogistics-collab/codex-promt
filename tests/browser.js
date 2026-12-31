@@ -1,5 +1,15 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { build, insertJunction, newGame } from "../src/sim.js";
+import {
+  addVehicle,
+  build,
+  buildSecondTrack,
+  buy,
+  insertJunction,
+  newGame,
+  step,
+} from "../src/sim.js";
+import { addJunction } from "../src/junctions.js";
+import { blockWait } from "../src/blocks.js";
 import { encode } from "../src/storage.js";
 import { chromium } from "playwright";
 import { preview } from "vite";
@@ -561,6 +571,51 @@ try {
     .getByText(/платформа 2 ·/)
     .waitFor({ state: "attached", timeout: 90000 });
   await click("#pause");
+  await click("#close");
+  // Autoblock: trains follow each other on a double track, the follower waits
+  // for a block section. The saved state is caught at that moment.
+  const auto = newGame(1950);
+  auto.balance = 100_000_000;
+  auto.ledger[0].amount = 5_000_000;
+  auto.ledger.push({ tick: 0, label: "Тестовый взнос", amount: 95_000_000 });
+  const near = addJunction(auto, "rail", { x: -25, z: 10 });
+  const far = addJunction(auto, "rail", { x: -30, z: -25 });
+  for (const link of [
+    build(auto, 0, near, "rail", 0),
+    build(auto, near, far, "rail", 0),
+    build(auto, far, 6, "rail", 0),
+  ])
+    buildSecondTrack(auto, link);
+  for (let i = 0; i < 2; i++) {
+    const first = buy(auto, 0, 6, "rail");
+    addVehicle(auto, first.id);
+    buy(auto, 6, 0, "rail");
+  }
+  let blocked = false;
+  for (let t = 0; t < 20_000 && !blocked; t++) {
+    step(auto);
+    for (const i of [0, 6]) {
+      const site = auto.sites[i];
+      site.waiting.fill(0);
+      site.waiting[6 - i] = 60;
+      site.stock = 60;
+    }
+    blocked = auto.lines.some((line) => blockWait(auto, line));
+  }
+  assert.ok(blocked, "a train waits for a block section");
+  writeFileSync("artifacts/autoblock.json", encode(auto));
+  await page.reload();
+  await click("#pause");
+  await click("#files");
+  await page.locator("#upload").setInputFiles("artifacts/autoblock.json");
+  await page.getByText("Карта №1950 открыта", { exact: true }).last().waitFor();
+  await click("#fleet");
+  await page
+    .locator("#panel")
+    .getByText(/Ждёт блок-участок/)
+    .first()
+    .waitFor({ state: "attached" });
+  await page.screenshot({ path: "artifacts/autoblock.png" });
   await click("#close");
   // Road lamps after loading: a node with two branches, saved at three ticks.
   const crossing = newGame(1950);
