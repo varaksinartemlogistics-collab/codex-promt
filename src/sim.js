@@ -42,7 +42,6 @@ import {
   defaultGreen,
   isJunction,
   isSiding,
-  maxJunctions,
   sidingConflict,
   sidingCost,
   sidingProblem,
@@ -78,8 +77,8 @@ import {
   yardCapacity,
   yardUsed,
 } from "./cargo.js";
-import { blocked } from "./crossings.js";
-import { roadSignals, signalBlocked } from "./road-signals.js";
+import { blocked, crossingCheck } from "./crossings.js";
+import { roadSignalCheck, roadSignals, signalBlocked } from "./road-signals.js";
 import { holdRoad, roadLinesBySite } from "./headway.js";
 import {
   dwell,
@@ -92,6 +91,7 @@ import {
   titleLimit,
 } from "./schedule.js";
 import { construction } from "./planning.js";
+import { junctionLimit, mapSize, regionalSites } from "./maps.js";
 import { paidReach } from "./tranship.js";
 import { normalPriority, priorities } from "./priority.js";
 import {
@@ -123,14 +123,13 @@ const layout = [
   ["forest", 41, 17, "Лесозаготовки"],
   ["sawmill", 13, 24, "Лесопилка"],
 ];
-const towns = [0, 3, 6];
 const capital = 5_000_000;
 const factoryRate = 95;
 export const loadingLimits = [0, 25, 50, 100];
 // A new freight route waits this long for a full load. Passenger routes and
 // vehicles bought onto an existing route do not take it: they copy the route.
 export const defaultLoadingLimit = 100;
-const goods = {
+export const goods = {
   city: "Пассажиры",
   quarry: "Камень",
   brick: "Кирпич",
@@ -150,36 +149,40 @@ function requireState(ok, message = "Повреждённое сохранени
   if (!ok) throw new Error(message);
 }
 
-export function sitesFor(seed) {
+export function sitesFor(seed, size) {
   requireState(Number.isSafeInteger(seed), "Неверное зерно карты");
   let state = seed;
   function jitter() {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return (state % 3) - 1;
   }
-  return layout.map(([type, x, z, name, population = 0], i) => ({
+  const entries = [...layout, ...regionalSites(size)];
+  const cities = entries.filter(([type]) => type === "city").length;
+  const initialWaiting = Math.min(12, Math.floor(120 / (cities - 1)));
+  return entries.map(([type, x, z, name, population = 0], i) => ({
     type,
     x: x + jitter(),
     z: z + jitter(),
     name,
     population,
     delivered: 0,
-    stock: population ? 24 : recipes[type] ? 0 : 48,
+    stock: population ? initialWaiting * (cities - 1) : recipes[type] ? 0 : 48,
     input: 0,
-    waiting: layout.map((_, j) =>
-      population && i !== j && towns.includes(j) ? 12 : 0,
+    waiting: entries.map(([type], j) =>
+      population && i !== j && type === "city" ? initialWaiting : 0,
     ),
   }));
 }
 
-export function newGame(seed = 1) {
-  return {
+export function newGame(seed = 1, { size } = {}) {
+  const { scale } = mapSize(size);
+  const game = {
     version: 1,
     seed,
     tick: 0,
     balance: capital,
     nextId: 1,
-    sites: sitesFor(seed),
+    sites: sitesFor(seed, size),
     links: [
       { a: 0, b: 3, mode: "road" },
       { a: 0, b: 6, mode: "road" },
@@ -190,6 +193,23 @@ export function newGame(seed = 1) {
     lines: [],
     ledger: [{ tick: 0, label: "Стартовый капитал", amount: capital }],
   };
+  if (scale > 1) {
+    game.size = size;
+    const roads = [
+      [9, 6],
+      [12, 9],
+      [12, 14],
+    ];
+    if (size === "xl") roads.push([15, 3], [20, 3], [20, 21], [21, 22]);
+    for (const [a, b] of roads) {
+      try {
+        game.links.push(construction(game, a, b, "road").link);
+      } catch {
+        // Terrain jitter can close an optional regional connection.
+      }
+    }
+  }
+  return game;
 }
 
 function book(game, label, amount, line) {
@@ -794,15 +814,25 @@ export const resale = (line) =>
   price(line.mode, line.passenger) * 0.6 +
   wagonResale(orderedWagons(line) - baseWagons);
 
+function passengerLimit(sites) {
+  const cityCount = sites.reduce((n, site) => n + (site.type === "city"), 0);
+  return Math.min(60, Math.floor(120 / Math.max(1, cityCount - 1)));
+}
+
 function produce(game) {
+  const limit = game.tick % 8 === 0 ? passengerLimit(game.sites) : 0;
   game.sites.forEach((site, i) => {
     if (isJunction(site)) return;
     const recipe = recipes[site.type];
     if (site.type === "city") {
       if (game.tick % 100 === 0) consume(site);
       if (game.tick % 8) return;
-      for (const dest of towns) {
-        if (dest !== i && site.waiting[dest] < 60) {
+      for (const [dest, target] of game.sites.entries()) {
+        if (
+          dest !== i &&
+          target.type === "city" &&
+          site.waiting[dest] < limit
+        ) {
           site.waiting[dest]++;
           site.stock++;
         }
@@ -860,7 +890,7 @@ export function roundTripCost(line) {
   return legCost(line) + legCost({ ...line, returning: true, load: 0 });
 }
 
-function depart(game, line, roadLines) {
+function depart(game, line, road) {
   const origin = game.sites[originIndex(line)];
   const dest = line.returning ? line.a : line.b;
   const carries = line.passenger || !line.returning;
@@ -917,7 +947,7 @@ function depart(game, line, roadLines) {
   }
   if (
     line.mode === "road" &&
-    holdRoad(game, line, line.distance, true, roadLines)
+    holdRoad(game, line, line.distance, true, road.lines, road.signal)
   ) {
     line.wait = 1;
     return;
@@ -1000,14 +1030,19 @@ function arrive(game, line) {
   applyOrder(line);
 }
 
-export function roadDelay(game, line, next = nextDistance(line), roadLines) {
+export function roadDelay(game, line, next = nextDistance(line), road) {
   if (line.mode !== "road") return "";
   if (line.wait)
     return holdRoad(game, line, line.distance, true) ? "Ждёт выезда" : "";
-  if (blocked(game, line, next)) return "Переезд закрыт";
-  if (signalBlocked(game, line, next)) return "Красный светофор";
-  return holdRoad(game, line, next, false, roadLines) ? "Ждёт проезда" : "";
+  if (road ? road.crossing(line, next) : blocked(game, line, next))
+    return "Переезд закрыт";
+  if (road ? road.signal(line, next) : signalBlocked(game, line, next))
+    return "Красный светофор";
+  return holdRoad(game, line, next, false, road?.lines, road?.signal)
+    ? "Ждёт проезда"
+    : "";
 }
+
 function nextDistance(line) {
   const pace = speed(line.mode);
   return line.returning
@@ -1018,16 +1053,22 @@ export function step(game) {
   game.tick++;
   serviceLoan(game);
   produce(game);
-  const roadLines = roadLinesBySite(game.lines);
+  const road = game.lines.some((line) => line.mode === "road")
+    ? {
+        lines: roadLinesBySite(game.lines),
+        signal: roadSignalCheck(game),
+        crossing: crossingCheck(game),
+      }
+    : undefined;
   for (const line of [...game.lines]) {
     if (line.wait) {
       if (shunt(game, line)) continue;
       if (takePlatform(game, line) && --line.wait === 0)
-        depart(game, line, roadLines);
+        depart(game, line, road);
       continue;
     }
     const next = nextDistance(line);
-    if (roadDelay(game, line, next, roadLines)) continue;
+    if (roadDelay(game, line, next, road)) continue;
     if (line.mode === "rail" && !passSidings(game, line, next)) continue;
     line.distance = next;
     if (line.distance === (line.returning ? 0 : line.length))
@@ -1046,18 +1087,24 @@ export function validate(game) {
       count(game.nextId) &&
       game.nextId > 0,
   );
-  const expected = sitesFor(game.seed);
+  const expected = sitesFor(game.seed, game.size);
+  const waitingLimit = passengerLimit(expected);
   for (const field of ["sites", "links", "lines", "ledger"])
     requireState(Array.isArray(game[field]));
   requireState(
     game.sites.length >= expected.length &&
-      game.sites.length <= expected.length + maxJunctions,
+      game.sites.length <= expected.length + junctionLimit(game.size),
   );
   for (let i = expected.length; i < game.sites.length; i++) {
     const site = game.sites[i];
     requireState(
       isJunction(site) &&
-        validJunction(game.sites.slice(0, i), site, i - expected.length + 1),
+        validJunction(
+          game.sites.slice(0, i),
+          site,
+          i - expected.length + 1,
+          game.size,
+        ),
     );
   }
   game.sites.forEach((s, i) => {
@@ -1091,7 +1138,9 @@ export function validate(game) {
     requireState(
       Array.isArray(s.waiting) && s.waiting.length === expected.length,
     );
-    requireState(s.waiting.every((n, j) => count(n, base.waiting[j] ? 60 : 0)));
+    requireState(
+      s.waiting.every((n, j) => count(n, base.waiting[j] ? waitingLimit : 0)),
+    );
     if (s.type === "city") {
       requireState(
         s.stock === s.waiting.reduce((a, b) => a + b, 0) && !s.input,

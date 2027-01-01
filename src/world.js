@@ -1,5 +1,6 @@
 import * as THREE from "three";
 
+import { mapSize } from "./maps.js";
 import { riverWidth, riverX } from "./river.js";
 
 function randomSource(seed) {
@@ -66,50 +67,74 @@ function surface() {
   };
 }
 
-function instances(geometry) {
-  const transforms = [],
-    t = new THREE.Object3D();
+function instances(geometry, partitioned) {
+  const tiles = new Map();
+  const t = new THREE.Object3D();
+  const tileSize = 48;
   return {
     add(x, y, z, w, h, d, yaw, color) {
       t.position.set(x, y, z);
       t.scale.set(w, h, d);
       t.rotation.y = yaw;
       t.updateMatrix();
-      transforms.push([t.matrix.clone(), color]);
+      const key = partitioned
+        ? `${Math.floor(x / tileSize)},${Math.floor(z / tileSize)}`
+        : "";
+      if (!tiles.has(key)) tiles.set(key, []);
+      tiles.get(key).push([t.matrix.clone(), color]);
     },
     finish(scene, trunks) {
-      const mesh = new THREE.InstancedMesh(
-        geometry,
-        new THREE.MeshLambertMaterial({ flatShading: true }),
-        transforms.length,
-      );
-      transforms.forEach(([m, c], i) => {
-        mesh.setMatrixAt(i, m);
-        mesh.setColorAt(i, c);
-      });
-      mesh.userData.clearable = true;
-      mesh.userData.trunks = trunks;
-      mesh.castShadow = mesh.receiveShadow = true;
-      scene.add(mesh);
+      const material = new THREE.MeshLambertMaterial({ flatShading: true });
+      for (const transforms of tiles.values()) {
+        const mesh = new THREE.InstancedMesh(
+          geometry,
+          material,
+          transforms.length,
+        );
+        transforms.forEach(([m, c], i) => {
+          mesh.setMatrixAt(i, m);
+          mesh.setColorAt(i, c);
+        });
+        mesh.userData.clearable = true;
+        mesh.userData.trunks = trunks;
+        mesh.castShadow = mesh.receiveShadow = true;
+        scene.add(mesh);
+      }
+      if (!tiles.size) {
+        geometry.dispose();
+        material.dispose();
+      }
     },
   };
 }
 
-export function createWorld(scene, seed, sites) {
+export function createWorld(scene, seed, sites, size) {
+  const { scale } = mapSize(size);
+  const expanded = scale > 1;
   const random = randomSource(seed),
     noise = makeNoise(random);
   const pick = (arr) => arr[Math.floor(random() * arr.length)];
   const color = (hex, shade = 1) => new THREE.Color(hex).multiplyScalar(shade);
   const ground = surface(),
     detail = surface();
-  const trees = instances(new THREE.ConeGeometry(1, 1, 7));
-  const crowns = instances(new THREE.DodecahedronGeometry(1));
-  const stems = instances(new THREE.CylinderGeometry(0.7, 1, 1, 5));
-  const rocks = instances(new THREE.IcosahedronGeometry(1));
+  const trees = instances(new THREE.ConeGeometry(1, 1, 7), expanded);
+  const crowns = instances(new THREE.DodecahedronGeometry(1), expanded);
+  const stems = instances(new THREE.CylinderGeometry(0.7, 1, 1, 5), expanded);
+  const rocks = instances(new THREE.IcosahedronGeometry(1), expanded);
   const canopy = (x, z) =>
     noise(x / 10, z / 10) * 0.68 + noise(x / 4, z / 4) * 0.32;
+  // The lakes lie past the buildable floodplain. Give the irregular shoreline
+  // a shallow basin before the outer hills rise.
+  const lake = (x, z) =>
+    expanded &&
+    Math.hypot(
+      (x - 47 * scale) / (20 * scale),
+      (z + 59 * scale) / (11 * scale),
+    ) <
+      1 + (noise(x / 8, z / 8) - 0.5) * 0.5;
   const height = (x, z) => {
-    const edge = Math.max(Math.abs(x) - 64, Math.abs(z) - 44);
+    if (lake(x, z)) return -0.34;
+    const edge = Math.max(Math.abs(x) - 64 * scale, Math.abs(z) - 44 * scale);
     const shore = Math.abs(x - riverX(z)) - riverWidth / 2;
     if (shore < 0.05) return -0.42;
     const rise = THREE.MathUtils.smoothstep(edge, 0, 55);
@@ -142,6 +167,8 @@ export function createWorld(scene, seed, sites) {
       color(0xe4d096),
       1 - THREE.MathUtils.smoothstep(shore, 0.15, 0.65 + noise(x, z) * 1.3),
     );
+    if (lake(x, z))
+      tint = color(0x267d9d).lerp(color(0x5daab1), noise(x / 9, z / 9));
     return [x, y, z, tint.multiplyScalar(0.92 + random() * 0.16)];
   }
 
@@ -153,19 +180,23 @@ export function createWorld(scene, seed, sites) {
       for (let i = 0; i < count; i++)
         points.push(vertex(start + ((end - start) * i) / count, z));
     }
-    span(-180, -65, 38);
-    span(-65, r - 5, 85);
+    span(-180 * scale, -65 * scale, 38);
+    span(-65 * scale, r - 5, 85);
     span(r - 5, r - 3, 5);
     span(r - 3, r + 3, 1);
     span(r + 3, r + 5, 5);
-    span(r + 5, 65, 35);
-    span(65, 180, 38);
-    points.push(vertex(180, z));
+    span(r + 5, 65 * scale, 35);
+    span(65 * scale, 180 * scale, 38);
+    points.push(vertex(180 * scale, z));
     return points;
   };
-  let previous = row(-180),
+  let previous = row(-180 * scale),
     water;
-  for (let z = -180; z <= 180; z += z < -60 || z >= 60 ? 3 : 1) {
+  for (
+    let z = -180 * scale;
+    z <= 180 * scale;
+    z += z < -60 * scale || z >= 60 * scale ? 3 : 1
+  ) {
     const current = row(z);
     const flow = [-3.1, -2.8, -2.25, -1, 1, 2.25, 2.8, 3.1].map((offset) => {
       const depth = THREE.MathUtils.smoothstep(Math.abs(offset), 0.5, 3.1);
@@ -186,8 +217,8 @@ export function createWorld(scene, seed, sites) {
   ground.finish(scene, true);
 
   // Thin highlights run along the flow, avoiding the bridge deck even at shallow crossings.
-  for (let i = 0; i < 600; i++) {
-    const z = random() * 116 - 58,
+  for (let i = 0; i < 600 * scale; i++) {
+    const z = (random() * 116 - 58) * scale,
       offset = (random() - 0.5) * 5.45;
     const end = z + random() ** 2 * 1.5 + 0.12;
     const point = (z, dx) => [riverX(z) + offset + dx, -0.341, z, glint];
@@ -205,9 +236,9 @@ export function createWorld(scene, seed, sites) {
   const insideSite = (x, z) =>
     sites.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < 7.25 ** 2);
   const fields = [];
-  for (let i = 0; i < 210; i++) {
-    const x = random() * 112 - 56,
-      z = random() * 78 - 39;
+  for (let i = 0; i < 210 * scale ** 2; i++) {
+    const x = (random() * 112 - 56) * scale,
+      z = (random() * 78 - 39) * scale;
     if (Math.abs(x - 24) < 13 || canopy(x, z) > 0.42) continue;
     const angle = Math.round(noise(x / 26, z / 26) * 4) * 0.23 - 0.45;
     const w = 2.8 + random() * 2.55,
@@ -251,13 +282,13 @@ export function createWorld(scene, seed, sites) {
   }
   detail.finish(scene, false);
 
-  for (let i = 0; i < 17500; i++) {
-    const x = (random() - 0.5) * (i < 12500 ? 140 : 250);
-    const z = (random() - 0.5) * (i < 12500 ? 100 : 215);
+  for (let i = 0; i < 17500 * scale ** 2; i++) {
+    const x = (random() - 0.5) * (i < 12500 * scale ** 2 ? 140 : 250) * scale;
+    const z = (random() - 0.5) * (i < 12500 * scale ** 2 ? 100 : 215) * scale;
     const density = canopy(x, z);
     const shore = Math.abs(x - riverX(z)) - riverWidth / 2;
     const y = height(x, z);
-    if (shore < -0.45 || y > 12 || insideSite(x, z)) continue;
+    if (shore < -0.45 || y > 12 || insideSite(x, z) || lake(x, z)) continue;
     if (
       fields.some(
         (f) =>

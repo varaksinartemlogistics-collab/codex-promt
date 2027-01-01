@@ -102,6 +102,7 @@ export function holdRoad(
   proposedDistance,
   departing = false,
   index,
+  checkSignal = (vehicle, next) => signalBlocked(game, vehicle, next),
 ) {
   if (line.mode !== "road" || game.lines.length < 2) return false;
   const current = progress(line, line.distance);
@@ -164,11 +165,7 @@ export function holdRoad(
       target.to === lane.to &&
       lane.from !== target.from &&
       !passing &&
-      !signalBlocked(
-        game,
-        other,
-        other.distance + (other.returning ? -0.35 : 0.35),
-      ) &&
+      !checkSignal(other, other.distance + (other.returning ? -0.35 : 0.35)) &&
       ahead(lane.end - current - remaining, line, other)
     )
       return true;

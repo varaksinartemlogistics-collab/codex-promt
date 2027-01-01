@@ -1,3 +1,4 @@
+import { mapSize } from "./maps.js";
 // The same sampled centreline drives pricing, routing, rendering and movement.
 export function alignment(game, { a, b, bend = 0, shape }) {
   const p = game.sites[a],
@@ -7,6 +8,7 @@ export function alignment(game, { a, b, bend = 0, shape }) {
   // A link cut by a siding keeps the course it had before.
   if (shape) return [p, ...shape, q];
   if (!bend) return [p, q];
+  const { scale } = mapSize(game.size);
   const dx = q.x - p.x,
     dz = q.z - p.z;
   const count = Math.ceil(Math.hypot(dx, dz) / 1.25);
@@ -15,7 +17,7 @@ export function alignment(game, { a, b, bend = 0, shape }) {
       f = 4 * bend * t * (1 - t);
     const x = p.x + t * dx - f * dz,
       z = p.z + t * dz + f * dx;
-    if (Math.abs(x) > 62 || Math.abs(z) > 42)
+    if (Math.abs(x) > 62 * scale || Math.abs(z) > 42 * scale)
       throw Error("За пределами долины");
     return { x, z };
   });

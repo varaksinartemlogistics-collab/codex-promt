@@ -2,14 +2,21 @@ import { list, load, save, encode, decode } from "./storage";
 import { $ } from "./ui";
 import { date } from "./clock";
 import { newGame } from "./sim";
+import { mapSizes } from "./maps.js";
 export function library({ g, openPanel, replace, toast }) {
   const primary = ["auto", "1", "2", "3"];
   return async function files() {
+    const sizes = Object.entries(mapSizes)
+      .map(
+        ([id, { label }]) =>
+          `<option value="${id}"${id === (g.size ?? "classic") ? " selected" : ""}>${label}</option>`,
+      )
+      .join("");
     openPanel(
       "Мои игры",
       `<div id="slots"></div><section>
  <button id="export">Экспорт файла</button><button id="import">Импорт</button><input id="upload" type="file" accept=".json" hidden>
- </section><section><p>Новая игра · номер карты</p><input type="number" step="1" id="seed" value="${Math.floor(Math.random() * 1e6)}"><button id="start" class="primary">Начать</button></section>
+ </section><section><p>Новая игра · номер карты</p><input type="number" step="1" id="seed" value="${Math.floor(Math.random() * 1e6)}"><label>Размер карты <select id="map-size">${sizes}</select></label><button id="start" class="primary">Начать</button></section>
  <p>Перед сменой карты текущая игра сохраняется в автослот. Для долгого хранения используйте отдельный слот или экспорт.</p>`,
     );
     const slots = $("#slots");
@@ -27,7 +34,9 @@ export function library({ g, openPanel, replace, toast }) {
       toast("Карта №" + g.seed + " открыта");
     }
     $("#start").onclick = safe(() =>
-      switchTo(newGame($("#seed").valueAsNumber)),
+      switchTo(
+        newGame($("#seed").valueAsNumber, { size: $("#map-size").value }),
+      ),
     );
     $("#export").onclick = safe(() => {
       const a = document.createElement("a");

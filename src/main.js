@@ -37,7 +37,7 @@ import {
 import { sidingTracks } from "./sidings.js";
 import { secondTracks } from "./double-visual.js";
 import { platformModels } from "./platforms.js";
-import { newGame, setSignalGreen, step, upgradeSiding } from "./sim";
+import { goods, newGame, setSignalGreen, step, upgradeSiding } from "./sim";
 import { createWorld } from "./world";
 import { createSites } from "./sites";
 import { signals } from "./signals";
@@ -63,10 +63,12 @@ function removeModel(group) {
   resources.forEach((r) => r.dispose());
 }
 function init() {
+  v.setMapSize(g.size);
   createWorld(
     v.scene,
     g.seed,
     g.sites.filter((s) => s.type !== "junction"),
+    g.size,
   );
   let towns, gates, loops, stops, seconds;
   const extend = network(v, g);
@@ -198,17 +200,6 @@ addEventListener("keydown", (e) => {
     if (!e.repeat) $("#pause").click();
   }
 });
-const goods = [
-  "Пассажиры",
-  "Камень",
-  "Кирпич",
-  "Пассажиры",
-  "Зерно",
-  "Мука",
-  "Пассажиры",
-  "Древесина",
-  "Доски",
-];
 function inspectJunction(i) {
   const s = g.sites[i];
   const links = g.links.filter(({ a, b }) => a === i || b === i).length;
@@ -337,7 +328,7 @@ function inspect(i) {
   let lastInfo;
   refresh = () => {
     updateMarket();
-    const info = `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${goods[i]} · ${s.stock}</p>`;
+    const info = `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${goods[s.type]} · ${s.stock}</p>`;
     if (lastInfo !== info) $("#info").innerHTML = lastInfo = info;
     updateTerminal();
     updateWarehouse();
