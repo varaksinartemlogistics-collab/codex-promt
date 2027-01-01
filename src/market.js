@@ -1,13 +1,21 @@
 import { transferInbound } from "./cargo.js";
 
-import { cargo, cargoFor, city, demand } from "./content.js";
+import { cargo, cargoFor, city, demand, map } from "./content.js";
 
-export const products = Object.fromEntries(
+const catalogProducts = Object.fromEntries(
   Object.entries(demand).map(([id, { base, daily }]) => [
     id,
     { name: cargo[id].name, base, daily },
   ]),
 );
+export function productsFor(sites) {
+  const available = new Set(sites.map(({ type }) => cargoFor(type)));
+  return Object.fromEntries(
+    Object.entries(catalogProducts).filter(([id]) => available.has(id)),
+  );
+}
+
+export const products = productsFor(map.sites);
 const limit = city.marketLimit;
 export const { residentsPerUnit, handlingFee } = city;
 
@@ -16,7 +24,7 @@ export function maximumRate(type) {
   return Math.max(
     145,
     cargo[type].factoryRate,
-    (products[type]?.base ?? 0) + 2 * (limit - 1),
+    (catalogProducts[type]?.base ?? 0) + 2 * (limit - 1),
   );
 }
 
@@ -25,7 +33,7 @@ export function extraDaily(population) {
 }
 
 export function daily(city, type) {
-  return products[type].daily + extraDaily(city.population);
+  return catalogProducts[type].daily + extraDaily(city.population);
 }
 
 export function consume(city) {
@@ -55,7 +63,7 @@ export function market(game, dest, type) {
     inbound,
     open,
     daily: daily(city, type),
-    rate: open ? products[type].base + 2 * (open - 1) : 0,
+    rate: open ? catalogProducts[type].base + 2 * (open - 1) : 0,
   };
 }
 
@@ -66,7 +74,7 @@ export function market(game, dest, type) {
 // The next unit pays two roubles less per distance unit. Sum a descending
 // series so splitting a load cannot increase its value. Lock at dispatch.
 export function orderValue(type, open, load, distance) {
-  const average = products[type].base + 2 * open - load - 1;
+  const average = catalogProducts[type].base + 2 * open - load - 1;
   return Math.floor(load * (distance * average + handlingFee));
 }
 
@@ -95,7 +103,8 @@ export function validSupplies(game, index) {
   let total = 0;
   for (const [type, amount] of Object.entries(stock ?? {})) {
     if (
-      !Object.hasOwn(products, type) ||
+      !Object.hasOwn(catalogProducts, type) ||
+      !game.sites.some((site) => cargoFor(site.type) === type) ||
       !Number.isSafeInteger(amount) ||
       amount < 0
     )

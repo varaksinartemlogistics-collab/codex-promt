@@ -68,8 +68,8 @@ function note(game, batch, event, ref) {
   if (batch.history.length > historyLimit) batch.history.splice(1, 1);
 }
 
-export function createBatch(game, line, amount, value) {
-  const cargo = (game.cargo ??= {
+export function openCargo(game) {
+  return (game.cargo ??= {
     nextId: 1,
     made: 0,
     delivered: 0,
@@ -77,6 +77,10 @@ export function createBatch(game, line, amount, value) {
     batches: [],
     log: [],
   });
+}
+
+export function createBatch(game, line, amount, value) {
+  const cargo = openCargo(game);
   const origin = originOf(line);
   const batch = {
     id: cargo.nextId++,
@@ -173,8 +177,7 @@ const reach = (game, a, b) =>
 
 export function validCargo(game, accepts) {
   const cargo = game.cargo;
-  if (cargo === undefined)
-    return game.lines.every((line) => !line.via || !line.load);
+  if (cargo === undefined) return game.lines.every((line) => !line.via);
   const count = (n) => Number.isSafeInteger(n) && n >= 0;
   const station = (i) =>
     count(i) && !!game.sites[i] && !isJunction(game.sites[i]);

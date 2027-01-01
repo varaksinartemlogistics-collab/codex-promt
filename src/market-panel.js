@@ -1,5 +1,5 @@
 import { cargoFor } from "./content.js";
-import { market, orderValue, products } from "./market.js";
+import { market, orderValue, productsFor } from "./market.js";
 import { roundTripCost, route } from "./sim.js";
 import { $ } from "./ui.js";
 
@@ -24,34 +24,35 @@ export function marketPanel(game, dest, plan) {
   const panel = $("#market");
   if (!panel) return () => {};
   panel.innerHTML = `<b>Спрос города</b><p>Выберите товар для поставки. Цена — за первую единицу на единицу расстояния.</p>`;
-  const rows = Object.entries(products).flatMap(([type, product]) => {
-    const source = game.sites.findIndex((s) => cargoFor(s.type) === type);
-    if (source < 0) return [];
-    const button = document.createElement("button");
-    button.className = "market-route";
-    button.dataset.product = type;
-    button.title = `Проложить маршрут: ${game.sites[source].name} → ${game.sites[dest].name}`;
-    button.onclick = () => {
-      for (const mode of ["road", "rail"]) {
-        try {
-          route(game, source, dest, mode);
-        } catch {
-          continue;
+  const rows = Object.entries(productsFor(game.sites)).map(
+    ([type, product]) => {
+      const source = game.sites.findIndex((s) => cargoFor(s.type) === type);
+      const button = document.createElement("button");
+      button.className = "market-route";
+      button.dataset.product = type;
+      button.title = `Проложить маршрут: ${game.sites[source].name} → ${game.sites[dest].name}`;
+      button.onclick = () => {
+        for (const mode of ["road", "rail"]) {
+          try {
+            route(game, source, dest, mode);
+          } catch {
+            continue;
+          }
+          return plan("new", source, dest, mode);
         }
-        return plan("new", source, dest, mode);
-      }
-      plan("road", source, dest);
-    };
-    const detail = document.createElement("small");
-    panel.append(button, detail);
-    let last;
-    return () => {
-      const { stock, inbound, open, daily, rate } = market(game, dest, type);
-      const text = `Запас ${stock} · в пути ${inbound} · расход ${daily}/сут.`;
-      if (text === last) return;
-      last = detail.textContent = text;
-      button.innerHTML = `<b>${product.name} →</b><span>${open ? `${open} ед. · ${cash(rate)}` : "Нет спроса"}</span>`;
-    };
-  });
+        plan("road", source, dest);
+      };
+      const detail = document.createElement("small");
+      panel.append(button, detail);
+      let last;
+      return () => {
+        const { stock, inbound, open, daily, rate } = market(game, dest, type);
+        const text = `Запас ${stock} · в пути ${inbound} · расход ${daily}/сут.`;
+        if (text === last) return;
+        last = detail.textContent = text;
+        button.innerHTML = `<b>${product.name} →</b><span>${open ? `${open} ед. · ${cash(rate)}` : "Нет спроса"}</span>`;
+      };
+    },
+  );
   return () => rows.forEach((update) => update());
 }

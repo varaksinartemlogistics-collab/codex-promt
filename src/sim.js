@@ -64,6 +64,7 @@ import {
   isFeeder,
   isOnward,
   loadFromYard,
+  openCargo,
   originOf,
   readyUnits,
   storeBatch,
@@ -816,6 +817,7 @@ function purchase(game, spec) {
   if (title) line.title = title;
   if (priority) line.priority = priority;
   if (line.mode === "rail") line.arrivedAt = game.tick;
+  if (line.via) openCargo(game);
   game.lines.push(line);
   book(game, "Покупка транспорта №" + line.id, -cost);
   return line;
