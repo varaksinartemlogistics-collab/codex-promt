@@ -1,3 +1,4 @@
+import { mapSize } from "./maps.js";
 import { inDepot } from "./terminals.js";
 import { crossings, closed } from "./crossings.js";
 import { alignment } from "./alignment.js";
@@ -20,10 +21,11 @@ export function navigation(g, v, business) {
   mini.onclick = (e) => {
     business.stop();
     const r = mini.getBoundingClientRect();
+    const { scale } = mapSize(g.size);
     v.center.set(
-      ((e.clientX - r.left) / r.width - 0.5) * 140,
+      ((e.clientX - r.left) / r.width - 0.5) * 140 * scale,
       0,
-      ((e.clientY - r.top) / r.height - 0.5) * 88,
+      ((e.clientY - r.top) / r.height - 0.5) * 88 * scale,
     );
     v.camera.zoom = Math.max(v.camera.zoom, 1.65);
   };
@@ -74,11 +76,12 @@ export function navigation(g, v, business) {
   return () => {
     plan(business.path(), business.mark);
     if (innerWidth < 1060) return;
-    ctx.setTransform(440 / 140, 0, 0, 276 / 88, 220, 138);
+    const { scale } = mapSize(g.size);
+    ctx.setTransform(440 / (140 * scale), 0, 0, 276 / (88 * scale), 220, 138);
     ctx.fillStyle = "#153338";
-    ctx.fillRect(-70, -44, 140, 88);
+    ctx.fillRect(-70 * scale, -44 * scale, 140 * scale, 88 * scale);
     ctx.beginPath();
-    for (let z = -44; z <= 44; z++) ctx.lineTo(riverX(z), z);
+    for (let z = -44 * scale; z <= 44 * scale; z++) ctx.lineTo(riverX(z), z);
     ctx.strokeStyle = "#326d85";
     ctx.lineWidth = riverWidth;
     ctx.stroke();
@@ -92,7 +95,7 @@ export function navigation(g, v, business) {
     function dot(p, r, color) {
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(p.x, p.z, r, 0, Math.PI * 2);
+      ctx.arc(p.x, p.z, r * Math.sqrt(scale), 0, Math.PI * 2);
       ctx.fill();
     }
     for (const s of g.sites)

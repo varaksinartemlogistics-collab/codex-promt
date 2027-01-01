@@ -2,7 +2,8 @@ import { alignment } from "./alignment.js";
 import { clearance } from "./planning.js";
 import { onBridge } from "./river.js";
 
-export const maxJunctions = 48;
+import { junctionLimit, mapSize } from "./maps.js";
+export const maxJunctions = junctionLimit("classic");
 export const isJunction = (site) => site?.type === "junction";
 export const isSiding = (site) => isJunction(site) && site.siding === true;
 // A passing siding sits on open line: at most two tracks lead to it, each long
@@ -33,7 +34,8 @@ export function validGreens(greens) {
   );
 }
 
-export function validJunction(sites, site, number) {
+export function validJunction(sites, site, number, size) {
+  const { scale } = mapSize(size);
   const { x, z, mode, name } = site;
   return (
     isJunction(site) &&
@@ -48,8 +50,8 @@ export function validJunction(sites, site, number) {
     validGreens(site.greens) &&
     Number.isFinite(x) &&
     Number.isFinite(z) &&
-    Math.abs(x) <= 61 &&
-    Math.abs(z) <= 41 &&
+    Math.abs(x) <= 61 * scale &&
+    Math.abs(z) <= 41 * scale &&
     !onBridge(x, z, 2.2) &&
     sites.every((s) => Math.hypot(s.x - x, s.z - z) >= spacing(s))
   );
@@ -57,7 +59,7 @@ export function validJunction(sites, site, number) {
 
 export function addJunction(game, mode, point) {
   const number = game.sites.filter(isJunction).length + 1;
-  if (number > maxJunctions) throw Error("Достигнут предел узлов");
+  if (number > junctionLimit(game.size)) throw Error("Достигнут предел узлов");
   const site = {
     type: "junction",
     mode,
@@ -65,7 +67,7 @@ export function addJunction(game, mode, point) {
     x: Math.round(point.x * 10) / 10,
     z: Math.round(point.z * 10) / 10,
   };
-  if (!validJunction(game.sites, site, number))
+  if (!validJunction(game.sites, site, number, game.size))
     throw Error("Выберите сушу вдали от границы карты, реки и других объектов");
   if (game.links.some((link) => clearance(site, alignment(game, link)) < 2.2))
     throw Error("Слишком близко к существующему участку");

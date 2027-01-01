@@ -1,6 +1,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { cpuUsage, memoryUsage } from "node:process";
 import { pathToFileURL } from "node:url";
+import { Scene } from "three";
+import { mapSize } from "../src/maps.js";
+import { createWorld } from "../src/world.js";
 import { addJunction } from "../src/junctions.js";
 import { addVehicle, build, buy, newGame, route, step } from "../src/sim.js";
 import { decode, encode } from "../src/storage.js";
@@ -14,9 +17,10 @@ function optional(action) {
   }
 }
 
-export function scenario(seed, vehicles) {
+export function scenario(seed, vehicles, size) {
   const started = performance.now();
-  const game = newGame(seed);
+  const game = newGame(seed, { size });
+  const { scale } = mapSize(size);
   const grant = 1_000_000_000;
   game.balance += grant;
   game.ledger.push({ tick: 0, label: "Тестовый взнос", amount: grant });
@@ -25,8 +29,8 @@ export function scenario(seed, vehicles) {
     ["road", -1],
     ["rail", 1],
   ]) {
-    for (let z = -36; z <= 36; z += 12)
-      for (let x = -54; x <= 54; x += 12) {
+    for (let z = -36 * scale; z <= 36 * scale; z += 12)
+      for (let x = -54 * scale; x <= 54 * scale; x += 12) {
         if (x * side < 6) continue;
         const id = optional(() => addJunction(game, mode, { x, z }));
         if (id === undefined) continue;
@@ -41,6 +45,10 @@ export function scenario(seed, vehicles) {
     for (const a of bases)
       for (const b of bases) {
         if (a === b) continue;
+        const from = game.sites[a],
+          to = game.sites[b];
+        if (scale > 1 && Math.hypot(from.x - to.x, from.z - to.z) > 48)
+          continue;
         optional(() => build(game, a, b, mode, 0));
       }
   const routes = [];
@@ -79,8 +87,8 @@ function stats(samples) {
   };
 }
 
-function run(seed, vehicles, steps) {
-  const { game, setupMs, services } = scenario(seed, vehicles);
+function run(seed, vehicles, steps, size) {
+  const { game, setupMs, services } = scenario(seed, vehicles, size);
   const routes = [];
   for (let i = 0; i < 500; i++) {
     const line = game.lines[i % vehicles];
@@ -107,13 +115,17 @@ function run(seed, vehicles, steps) {
   )
     throw Error("Save round-trip changed the measured game");
   mkdirSync("artifacts", { recursive: true });
-  writeFileSync(`artifacts/benchmark-${seed}-${vehicles}.json`, save.value);
+  writeFileSync(
+    `artifacts/benchmark-${seed}-${vehicles}${size === "classic" ? "" : `-${size}`}.json`,
+    save.value,
+  );
   const trips = (passenger) =>
     game.lines
       .filter((l) => l.passenger === passenger)
       .reduce((n, l) => n + l.trips, 0);
   return {
     seed,
+    size,
     vehicles,
     steps,
     sites: game.sites.length,
@@ -152,6 +164,19 @@ if (
     throw Error(
       "Usage: node --expose-gc scripts/world-benchmark.js [seed] [steps] [vehicle counts...]",
     );
+  const size = process.env.MAP_SIZE ?? "classic";
+  const initial = measure(() => newGame(seed, { size }));
+  const terrain = measure(() =>
+    createWorld(new Scene(), seed, initial.value.sites, size),
+  );
+  console.log(
+    JSON.stringify({
+      seed,
+      size,
+      worldStateMs: initial.ms,
+      terrainCpuMs: terrain.ms,
+    }),
+  );
   for (const vehicles of loads)
-    console.log(JSON.stringify(run(seed, vehicles, steps)));
+    console.log(JSON.stringify(run(seed, vehicles, steps, size)));
 }
