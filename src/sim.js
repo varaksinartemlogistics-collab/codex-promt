@@ -80,7 +80,7 @@ import {
 } from "./cargo.js";
 import { blocked } from "./crossings.js";
 import { roadSignals, signalBlocked } from "./road-signals.js";
-import { holdRoad } from "./headway.js";
+import { holdRoad, roadLinesBySite } from "./headway.js";
 import {
   dwell,
   held,
@@ -570,9 +570,16 @@ export function demolish(game, link) {
     }
 }
 
-// Dijkstra on the small undirected station graph. Vehicles keep their assigned path.
+// Vehicles keep their assigned path. Iterate actual neighbours, preserving the
+// site-index tie break when two paths have the same weight.
 export function route(game, a, b, mode) {
   endpoints(game, a, b, mode);
+  const neighbours = game.sites.map(() => []);
+  for (const link of game.links) {
+    if (link.mode !== mode) continue;
+    neighbours[link.a].push(link.b);
+    neighbours[link.b].push(link.a);
+  }
   const pending = new Set(game.sites.keys());
   const distances = game.sites.map(() => Infinity),
     previous = [];
@@ -588,8 +595,8 @@ export function route(game, a, b, mode) {
       return path;
     }
     pending.delete(next);
-    for (const i of pending) {
-      if (!connected(game, next, i, mode)) continue;
+    for (const i of neighbours[next]) {
+      if (!pending.has(i)) continue;
       const d = distances[next] + distance(segment(game, next, i, mode));
       if (d < distances[i]) {
         distances[i] = d;
@@ -853,7 +860,7 @@ export function roundTripCost(line) {
   return legCost(line) + legCost({ ...line, returning: true, load: 0 });
 }
 
-function depart(game, line) {
+function depart(game, line, roadLines) {
   const origin = game.sites[originIndex(line)];
   const dest = line.returning ? line.a : line.b;
   const carries = line.passenger || !line.returning;
@@ -908,7 +915,10 @@ function depart(game, line) {
     line.wait = 1;
     return;
   }
-  if (line.mode === "road" && holdRoad(game, line, line.distance, true)) {
+  if (
+    line.mode === "road" &&
+    holdRoad(game, line, line.distance, true, roadLines)
+  ) {
     line.wait = 1;
     return;
   }
@@ -990,13 +1000,13 @@ function arrive(game, line) {
   applyOrder(line);
 }
 
-export function roadDelay(game, line, next = nextDistance(line)) {
+export function roadDelay(game, line, next = nextDistance(line), roadLines) {
   if (line.mode !== "road") return "";
   if (line.wait)
     return holdRoad(game, line, line.distance, true) ? "Ждёт выезда" : "";
   if (blocked(game, line, next)) return "Переезд закрыт";
   if (signalBlocked(game, line, next)) return "Красный светофор";
-  return holdRoad(game, line, next) ? "Ждёт проезда" : "";
+  return holdRoad(game, line, next, false, roadLines) ? "Ждёт проезда" : "";
 }
 function nextDistance(line) {
   const pace = speed(line.mode);
@@ -1008,14 +1018,16 @@ export function step(game) {
   game.tick++;
   serviceLoan(game);
   produce(game);
+  const roadLines = roadLinesBySite(game.lines);
   for (const line of [...game.lines]) {
     if (line.wait) {
       if (shunt(game, line)) continue;
-      if (takePlatform(game, line) && --line.wait === 0) depart(game, line);
+      if (takePlatform(game, line) && --line.wait === 0)
+        depart(game, line, roadLines);
       continue;
     }
     const next = nextDistance(line);
-    if (roadDelay(game, line, next)) continue;
+    if (roadDelay(game, line, next, roadLines)) continue;
     if (line.mode === "rail" && !passSidings(game, line, next)) continue;
     line.distance = next;
     if (line.distance === (line.returning ? 0 : line.length))
