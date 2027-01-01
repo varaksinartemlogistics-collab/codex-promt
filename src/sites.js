@@ -62,13 +62,13 @@ const LANDMARK = 0,
   PROP = 2,
   ROCK = 3;
 
-function pack(site, segments, lots, batches) {
+function pack(site, segments, lots, batches, assetBatches) {
   const occupied = [];
   const town = site.type === "city";
   // Landmarks first, then buildings, then incidental props. Keep the quarry
   // rock faces overlapping each other, but carve gaps for every approach.
   lots.sort((a, b) => a.priority - b.priority);
-  nextLot: for (const { parts, priority } of lots) {
+  nextLot: for (const { parts, priority, model, rotation } of lots) {
     const bounds = new THREE.Box3();
     for (const [geometry, matrix] of parts) {
       if (!geometry.boundingBox) geometry.computeBoundingBox();
@@ -103,6 +103,22 @@ function pack(site, segments, lots, batches) {
         )
           continue;
         if (!rock) occupied.push({ x, z, w, d });
+        if (model) {
+          if (model === "iso-container") rotation.makeRotationY(Math.PI / 2);
+          const quarterTurn = Math.abs(rotation.elements[0]) < 0.5;
+          const matrix = rotation
+            .scale(
+              new THREE.Vector3(
+                2 * (quarterTurn ? d : w),
+                2 * scale * half.y,
+                2 * (quarterTurn ? w : d),
+              ),
+            )
+            .setPosition(x, bounds.min.y * scale, z);
+          if (!assetBatches.has(model)) assetBatches.set(model, []);
+          assetBatches.get(model).push(matrix);
+          continue nextLot;
+        }
         const placement = new THREE.Matrix4()
           .makeScale(scale, scale, scale)
           .setPosition(x - c.x * scale, 0, z - c.z * scale);
@@ -118,7 +134,13 @@ function pack(site, segments, lots, batches) {
 
 // All sites share the same small set of instanced meshes. The local +z face
 // of a building is its entrance. Measurements are in world coordinates.
-export function createSites(scene, sites, seed, links = []) {
+export function createSites(
+  scene,
+  sites,
+  seed,
+  links = [],
+  imported = new Map(),
+) {
   let state = Number(seed) >>> 0;
   function random() {
     state = (Math.imul(1664525, state) + 1013904223) >>> 0;
@@ -137,14 +159,23 @@ export function createSites(scene, sites, seed, links = []) {
   const size = roof.boundingBox.getSize(new THREE.Vector3());
   roof.center().scale(1 / size.x, 1 / size.y, 1 / size.z);
   const batches = new Map();
+  const assetBatches = new Map();
   const transform = new THREE.Object3D();
   let origin, lots, current;
   // Collect a complete building, including trim, roof and windows, before
   // choosing a location. Ground pads and local streets stay fixed.
-  function lot(priority, draw) {
+  function lot(priority, draw, model) {
     current = [];
     draw();
-    lots.push({ parts: current, priority });
+    const available = imported.has(model);
+    lots.push({
+      parts: current,
+      priority,
+      model: available ? model : undefined,
+      rotation: available
+        ? new THREE.Matrix4().extractRotation(origin)
+        : undefined,
+    });
     current = null;
   }
   function local(x, z, angle, fn) {
@@ -187,34 +218,38 @@ export function createSites(scene, sites, seed, links = []) {
   const tiles = [0xce4928, 0xb43623, 0xe16534, 0x34506b, 0x437480];
 
   function house(w, d, h, wall, top) {
-    lot(BUILDING, () => {
-      block(0x887d70, 0, 0.13, 0, w + 0.21, 0.16, d + 0.21);
-      block(wall, 0, 0.12 + h / 2, 0, w, h, d);
-      block(ivory, 0, h + 0.12, 0, w + 0.09, 0.12, d + 0.09);
-      part(roof, top, 0, h + 0.13 + d * 0.19, 0, w + 0.24, d * 0.38, d + 0.3);
-      block(top, 0, h + 0.13 + d * 0.38, 0, w + 0.25, 0.08, 0.08);
-      block(0x955445, w * 0.27, h + d * 0.4, -0.17, 0.23, 0.61, 0.23);
-      block(0x653a2b, w * 0.27, h + d * 0.4 + 0.31, -0.17, 0.3, 0.1, 0.3);
-      const floors = Math.max(1, Math.floor(h / 0.8));
-      for (let i = 0; i < floors; i++) {
-        const y = 0.2 + ((i + 0.44) * h) / floors;
-        for (let col of [-1, 0, 1]) {
-          const door = !col && !i;
-          block(
-            door ? timber : glass,
-            col * w * 0.31,
-            door ? 0.5 : y,
-            d * 0.5,
-            door ? 0.37 : 0.27,
-            door ? 0.72 : 0.38,
-            0.048,
-          );
+    lot(
+      BUILDING,
+      () => {
+        block(0x887d70, 0, 0.13, 0, w + 0.21, 0.16, d + 0.21);
+        block(wall, 0, 0.12 + h / 2, 0, w, h, d);
+        block(ivory, 0, h + 0.12, 0, w + 0.09, 0.12, d + 0.09);
+        part(roof, top, 0, h + 0.13 + d * 0.19, 0, w + 0.24, d * 0.38, d + 0.3);
+        block(top, 0, h + 0.13 + d * 0.38, 0, w + 0.25, 0.08, 0.08);
+        block(0x955445, w * 0.27, h + d * 0.4, -0.17, 0.23, 0.61, 0.23);
+        block(0x653a2b, w * 0.27, h + d * 0.4 + 0.31, -0.17, 0.3, 0.1, 0.3);
+        const floors = Math.max(1, Math.floor(h / 0.8));
+        for (let i = 0; i < floors; i++) {
+          const y = 0.2 + ((i + 0.44) * h) / floors;
+          for (let col of [-1, 0, 1]) {
+            const door = !col && !i;
+            block(
+              door ? timber : glass,
+              col * w * 0.31,
+              door ? 0.5 : y,
+              d * 0.5,
+              door ? 0.37 : 0.27,
+              door ? 0.72 : 0.38,
+              0.048,
+            );
+          }
+          for (let side of [-1, 1]) {
+            block(glass, side * w * 0.5, y, 0, 0.03, 0.35, d * 0.56);
+          }
         }
-        for (let side of [-1, 1]) {
-          block(glass, side * w * 0.5, y, 0, 0.03, 0.35, d * 0.56);
-        }
-      }
-    });
+      },
+      h >= 2.4 ? "city-apartments" : "city-house",
+    );
   }
 
   function clocktower() {
@@ -306,14 +341,18 @@ export function createSites(scene, sites, seed, links = []) {
   }
 
   function warehouse(side) {
-    lot(BUILDING, () => {
-      local(side * 1.25, 4.35, 0, () => {
-        shed(0, 0, 0, 1.96, 1.42, 1.32, 0x437480);
-        // High-visibility canopy and raised loading dock at the two doors.
-        block(saffron, 0, 1.21, 0.83, 2.04, 0.11, 0.45);
-        block(zinc, 0, 0.13, 0.83, 2.04, 0.14, 0.45);
-      });
-    });
+    lot(
+      BUILDING,
+      () => {
+        local(side * 1.25, 4.35, 0, () => {
+          shed(0, 0, 0, 1.96, 1.42, 1.32, 0x437480);
+          // High-visibility canopy and raised loading dock at the two doors.
+          block(saffron, 0, 1.21, 0.83, 2.04, 0.11, 0.45);
+          block(zinc, 0, 0.13, 0.83, 2.04, 0.14, 0.45);
+        });
+      },
+      "industrial-warehouse",
+    );
   }
 
   function haul(x, z, angle, color) {
@@ -364,13 +403,21 @@ export function createSites(scene, sites, seed, links = []) {
           );
       }
     });
-    lot(BUILDING, () => shed(2.1, -2.8, 0, 3.7, 2.65, 1.75, 0xcf633b));
+    lot(
+      BUILDING,
+      () => shed(2.1, -2.8, 0, 3.7, 2.65, 1.75, 0xcf633b),
+      "brickworks",
+    );
     for (let i = 0; i < 3; i++)
       for (let j = 0; j < 2; j++) {
-        lot(PROP, () => {
-          block(0xae4a22, 1.55 + i, 0.52, 1.81 + j * 1.41, 0.84, 0.83, 1.17);
-          block(0xf48b54, 1.55 + i, 0.95, 1.81 + j * 1.41, 0.84, 0.04, 1.17);
-        });
+        lot(
+          PROP,
+          () => {
+            block(0xae4a22, 1.55 + i, 0.52, 1.81 + j * 1.41, 0.84, 0.83, 1.17);
+            block(0xf48b54, 1.55 + i, 0.95, 1.81 + j * 1.41, 0.84, 0.04, 1.17);
+          },
+          "iso-container",
+        );
       }
     haul(-2.88, 2.4, pi * 0.21, saffron);
   }
@@ -553,7 +600,13 @@ export function createSites(scene, sites, seed, links = []) {
       if (warehouseLevel >= 1) warehouse(1);
       if (warehouseLevel >= 2) warehouse(-1);
     }
-    pack(sites[index], approaches(sites, links, index), lots, batches);
+    pack(
+      sites[index],
+      approaches(sites, links, index),
+      lots,
+      batches,
+      assetBatches,
+    );
   }
 
   const group = new THREE.Group();
@@ -567,6 +620,29 @@ export function createSites(scene, sites, seed, links = []) {
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
   }
+  const importedMeshes = new Map();
+  for (const [id, instances] of assetBatches) {
+    const [part] = imported.get(id);
+    const mesh = new THREE.InstancedMesh(
+      part.geometry,
+      part.material,
+      instances.length,
+    );
+    mesh.name = id;
+    mesh.userData.sharedAsset = true;
+    mesh.castShadow = mesh.receiveShadow = true;
+    instances.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+    importedMeshes.set(id, mesh);
+    group.add(mesh);
+  }
+  group.userData.setAssetLod = (next) => {
+    for (const [id, mesh] of importedMeshes) {
+      const [part] = next.get(id);
+      mesh.geometry = part.geometry;
+      mesh.material = part.material;
+      mesh.boundingBox = mesh.boundingSphere = null;
+    }
+  };
   scene.add(group);
   return group;
 }
