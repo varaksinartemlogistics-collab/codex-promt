@@ -20,7 +20,7 @@ import {
   saveQuality,
 } from "./graphics.js";
 import { view } from "./view";
-import { clock, date } from "./clock";
+import { calendarYear, clock, date } from "./clock";
 import { createMonitor } from "./perf.js";
 import { perfPanel } from "./perf-panel.js";
 import { Vector3 } from "three";
@@ -53,12 +53,7 @@ const g = restored || newGame(1950);
 const useImportedModels = !new URLSearchParams(location.search).has(
   "procedural",
 );
-const releaseYear = Date.UTC(1950, 4, 1);
-const millisecondsPerDay = 86_400_000;
-const gameYear = () =>
-  new Date(
-    releaseYear + Math.floor(g.tick / 100) * millisecondsPerDay,
-  ).getUTCFullYear();
+const gameYear = () => calendarYear(g.tick);
 let importedModels = new Map();
 let modelYear;
 let requestedLod;
@@ -155,7 +150,7 @@ function replace(next) {
   Object.assign(g, next);
   init();
   refreshPins();
-  advance = clock(tick);
+  advance = clock(tick, 4);
   last = performance.now();
   perf.gap();
 }
@@ -171,7 +166,7 @@ const tick = () => {
   steps++;
   step(g);
 };
-let advance = clock(tick);
+let advance = clock(tick, 4);
 const panel = $("#panel");
 function close() {
   business.reset();

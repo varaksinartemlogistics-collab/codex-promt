@@ -14,3 +14,14 @@ test("calendar advances after 100 ticks", () => {
   assert.equal(date(0), date(99));
   assert.notEqual(date(0), date(100));
 });
+
+test("a delayed frame cannot trigger an unbounded catch-up burst", () => {
+  let ticks = 0;
+  const advance = clock(() => ticks++, 4);
+  advance(120.05, 1);
+  assert.equal(ticks, 4);
+  advance(0.05, 1);
+  assert.equal(ticks, 5);
+  advance(0, 0);
+  assert.equal(ticks, 5);
+});

@@ -1,7 +1,10 @@
-export function clock(step) {
+export function clock(step, maxSteps = Infinity) {
   let remainder = 0;
   return (seconds, speed) => {
-    remainder += seconds * speed * 10;
+    // Bound catch-up after a stall. Preserve the fractional part of a step
+    // so the normal rate stays independent of render timing.
+    const accumulated = remainder + seconds * speed * 10;
+    remainder = Math.min(Math.floor(accumulated), maxSteps) + (accumulated % 1);
     while (remainder >= 1 - 1e-9) {
       step();
       remainder--;
