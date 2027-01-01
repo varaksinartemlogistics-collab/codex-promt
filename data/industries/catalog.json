@@ -1,0 +1,38 @@
+[
+  {
+    "id": "quarry",
+    "cargo": "quarry",
+    "building": "quarry",
+    "initialStock": 48
+  },
+  {
+    "id": "brick",
+    "cargo": "brick",
+    "building": "factory",
+    "initialStock": 0
+  },
+  {
+    "id": "farm",
+    "cargo": "farm",
+    "building": "farm",
+    "initialStock": 48
+  },
+  {
+    "id": "mill",
+    "cargo": "mill",
+    "building": "mill",
+    "initialStock": 0
+  },
+  {
+    "id": "forest",
+    "cargo": "forest",
+    "building": "forest",
+    "initialStock": 48
+  },
+  {
+    "id": "sawmill",
+    "cargo": "sawmill",
+    "building": "sawmill",
+    "initialStock": 0
+  }
+]

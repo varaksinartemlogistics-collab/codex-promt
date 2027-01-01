@@ -2,15 +2,10 @@ import { isJunction } from "./junctions.js";
 import { maxDetour } from "./tranship.js";
 import { handlingFee } from "./market.js";
 
-// Mass (t) and volume (m3) of one unit. Gameplay values, the spec sets none.
-export const cargoTypes = {
-  quarry: { name: "Камень", mass: 1.6, volume: 1, kind: "навалочный" },
-  brick: { name: "Кирпич", mass: 1.5, volume: 1, kind: "генеральный" },
-  farm: { name: "Зерно", mass: 0.8, volume: 1.2, kind: "насыпной" },
-  mill: { name: "Мука", mass: 0.7, volume: 1.1, kind: "генеральный" },
-  forest: { name: "Древесина", mass: 0.9, volume: 1.4, kind: "длинномерный" },
-  sawmill: { name: "Доски", mass: 0.6, volume: 1.1, kind: "генеральный" },
-};
+import { cargo as cargoTypes, cargoFor } from "./content.js";
+import { maximumRate } from "./market.js";
+
+export { cargoTypes };
 export const logLimit = 20;
 const historyLimit = 12;
 const events = ["load", "store", "split", "merge", "deliver", "writeoff"];
@@ -85,7 +80,7 @@ export function createBatch(game, line, amount, value) {
   const origin = originOf(line);
   const batch = {
     id: cargo.nextId++,
-    type: game.sites[origin].type,
+    type: cargoFor(game.sites[origin].type),
     units: amount,
     origin,
     dest: destinationOf(line),
@@ -201,17 +196,16 @@ export function validCargo(game, accepts) {
       !station(batch.origin) ||
       !station(batch.dest) ||
       !Object.hasOwn(cargoTypes, batch.type) ||
-      batch.type !== game.sites[batch.origin].type ||
-      !accepts(batch.type, game.sites[batch.dest].type) ||
+      batch.type !== cargoFor(game.sites[batch.origin].type) ||
+      !accepts(game.sites[batch.origin].type, game.sites[batch.dest].type) ||
       !count(batch.units) ||
       !batch.units ||
       !count(batch.value) ||
-      // No tariff pays more than 145 per unit of straight distance (145 *
-      // maxDetour for a transhipment paid by its chain) plus the handling fee.
       batch.value >
         batch.units *
           (reach(game, batch.origin, batch.dest) *
-            (batch.transfer ? 145 * maxDetour : 145) +
+            maximumRate(batch.type) *
+            (batch.transfer ? maxDetour : 1) +
             handlingFee +
             1) ||
       !count(batch.made) ||

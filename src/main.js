@@ -1,3 +1,4 @@
+import { freightName } from "./content.js";
 import { marketPanel } from "./market-panel.js";
 import { yardPanel } from "./cargo-panel.js";
 import { warehousePanel } from "./warehouse-panel";
@@ -37,7 +38,7 @@ import {
 import { sidingTracks } from "./sidings.js";
 import { secondTracks } from "./double-visual.js";
 import { platformModels } from "./platforms.js";
-import { goods, newGame, setSignalGreen, step, upgradeSiding } from "./sim";
+import { newGame, setSignalGreen, step, upgradeSiding } from "./sim";
 import { createWorld } from "./world";
 import { createSites } from "./sites";
 import { signals } from "./signals";
@@ -328,7 +329,7 @@ function inspect(i) {
   let lastInfo;
   refresh = () => {
     updateMarket();
-    const info = `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${goods[s.type]} · ${s.stock}</p>`;
+    const info = `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${freightName(s.type)} · ${s.stock}</p>`;
     if (lastInfo !== info) $("#info").innerHTML = lastInfo = info;
     updateTerminal();
     updateWarehouse();

@@ -8,8 +8,11 @@ export function clock(step) {
     }
   };
 }
+const calendarDate = (tick) =>
+  new Date(Date.UTC(1950, 4, 1 + Math.floor(tick / 100)));
+export const calendarYear = (tick) => calendarDate(tick).getUTCFullYear();
 export function date(tick) {
-  return new Date(Date.UTC(1950, 4, 1 + Math.floor(tick / 100)))
+  return calendarDate(tick)
     .toLocaleDateString("ru-RU", {
       timeZone: "UTC",
       day: "numeric",
