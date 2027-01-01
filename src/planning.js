@@ -1,5 +1,5 @@
 import { onBridge } from "./river.js";
-import { alignment, length } from "./alignment.js";
+import { alignment, length, secondTrackPath } from "./alignment.js";
 
 export function clearance(point, points) {
   let nearest = Infinity;
@@ -83,13 +83,16 @@ export function pathConflict(game, link, path, label = "Трасса", margin = 
       (link.a === other.a && link.b === other.b) ||
       (link.a === other.b && link.b === other.a);
     if (paired) continue;
-    const existing = alignment(game, other);
-    if (bridgeConflict(path, existing) || bridgeConflict(existing, path))
-      return "На мосту не хватает места для второго пути";
-    if (overlaps(path, existing, false)) {
-      return other.mode === "road"
-        ? label + " накладывается на дорогу"
-        : label + " накладывается на рельсы";
+    const paths = [alignment(game, other)];
+    if (other.double) paths.push(secondTrackPath(game, other));
+    for (const existing of paths) {
+      if (bridgeConflict(path, existing) || bridgeConflict(existing, path))
+        return "На мосту не хватает места для второго пути";
+      if (overlaps(path, existing, false)) {
+        return other.mode === "road"
+          ? label + " накладывается на дорогу"
+          : label + " накладывается на рельсы";
+      }
     }
   }
   return null;
@@ -117,6 +120,13 @@ export function inspectPlan(game, link) {
       return other.mode === "road"
         ? "Трасса накладывается на дорогу"
         : "Трасса накладывается на рельсы";
+    }
+    if (other.double && !paired) {
+      const second = secondTrackPath(game, other);
+      if (bridgeConflict(path, second) || bridgeConflict(second, path))
+        return "На мосту не хватает места рядом со вторым путём";
+      if (overlaps(path, second, false))
+        return "Трасса накладывается на второй путь";
     }
   }
   return null;

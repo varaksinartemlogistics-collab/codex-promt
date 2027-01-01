@@ -8,6 +8,7 @@ import {
   insertJunction,
   insertSiding,
   newGame,
+  previewRebuild,
   rebuild,
   removeSecondTrack,
   step,
@@ -19,6 +20,7 @@ import { liftConflict, sections } from "../src/blocks.js";
 import { doubleTrackCost } from "../src/double-track.js";
 import { doubleProblem, secondTrackConflict } from "../src/double-track.js";
 import { alignment } from "../src/alignment.js";
+import { inspectPlan } from "../src/planning.js";
 import { secondTracks } from "../src/double-visual.js";
 import { report } from "../src/finance.js";
 import { encode, decode } from "../src/storage.js";
@@ -408,6 +410,61 @@ test("a second track is checked for room beside the link", () => {
       "Второй путь накладывается на рельсы",
     );
   }
+});
+
+test("construction and rebuilding preserve space for a second track", () => {
+  const { g, link } = direct();
+  const { side } = beside(g, link);
+  buildSecondTrack(g, link);
+  assert.throws(
+    () => addJunction(g, "rail", side(0.5, 2.5)),
+    /Слишком близко ко второму пути/,
+  );
+  addJunction(g, "rail", side(0.5, 5.2));
+
+  const before = structuredClone(g);
+  assert.throws(
+    () => previewRebuild(g, link, -0.06),
+    /Второй путь проходит через объект/,
+  );
+  assert.throws(
+    () => rebuild(g, link, -0.06),
+    /Второй путь проходит через объект/,
+  );
+  assert.deepEqual(g, before);
+  assert.equal(rebuild(g, link, -0.02).double, true);
+
+  const sites = [
+    [0, -26],
+    [0, 26],
+    [5, -18],
+    [5, 18],
+  ].map(([x, z]) => ({
+    x,
+    z,
+    type: "junction",
+    mode: "rail",
+  }));
+  const track = { a: 0, b: 1, mode: "rail" };
+  const parallel = { a: 2, b: 3, mode: "rail", bend: 0.06 };
+  assert.equal(inspectPlan({ sites, links: [track] }, parallel), null);
+  assert.equal(
+    inspectPlan({ sites, links: [{ ...track, double: true }] }, parallel),
+    "Трасса накладывается на второй путь",
+  );
+});
+
+test("older saves keep loading when a junction is beside an existing second track", () => {
+  const { g, link } = direct();
+  const { side } = beside(g, link);
+  const node = addJunction(g, "rail", side(0.5, 2.5));
+  // The earlier node-placement rule could produce this same game state by
+  // placing the node after the second track was built.
+  link.double = true;
+  assert.match(secondTrackConflict(g, link), /проходит через объект/);
+  const loaded = decode(encode(g));
+  assert.deepEqual(loaded, g);
+  assert.deepEqual(loaded.sites[node], g.sites[node]);
 });
 
 // Points beside the line of a direct link: `t` along it from Берёзов to

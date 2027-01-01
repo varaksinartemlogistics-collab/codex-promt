@@ -1,4 +1,4 @@
-import { alignment } from "./alignment.js";
+import { alignment, secondTrackPath } from "./alignment.js";
 import { clearance } from "./planning.js";
 import { onBridge } from "./river.js";
 
@@ -25,8 +25,7 @@ export function validGreens(greens) {
   return (
     keys.length > 0 &&
     keys.every(
-      (key) =>
-        /^(0|[1-9]\d*)$/.test(key) && signalGreens.includes(greens[key]),
+      (key) => /^(0|[1-9]\d*)$/.test(key) && signalGreens.includes(greens[key]),
     )
   );
 }
@@ -67,6 +66,13 @@ export function addJunction(game, mode, point) {
     throw Error("Выберите сушу вдали от границы карты, реки и других объектов");
   if (game.links.some((link) => clearance(site, alignment(game, link)) < 2.2))
     throw Error("Слишком близко к существующему участку");
+  if (
+    game.links.some(
+      (link) =>
+        link.double && clearance(site, secondTrackPath(game, link)) < 2.2,
+    )
+  )
+    throw Error("Слишком близко ко второму пути");
   return game.sites.push(site) - 1;
 }
 
