@@ -12,6 +12,7 @@ import { chromium } from "playwright";
 import { preview } from "vite";
 import { network } from "./rail-stress.js";
 import { addVehicle, build, buy, newGame, step } from "../src/sim.js";
+import { qualities, storageKey } from "../src/graphics.js";
 import { encode } from "../src/storage.js";
 
 const seconds = +process.argv[2] || 12;
@@ -51,6 +52,14 @@ export function crowded() {
 async function main() {
   const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
   let browser;
+  const profiles = process.env.BENCHMARK_QUALITY
+    ? [process.env.BENCHMARK_QUALITY]
+    : qualities;
+  if (!profiles.every((quality) => qualities.includes(quality)))
+    throw Error("Unknown graphics profile");
+  const speeds = process.env.BENCHMARK_SPEED
+    ? [Number(process.env.BENCHMARK_SPEED)]
+    : [1, 8];
   const save = process.env.BENCHMARK_SAVE;
   const hardware = process.env.REAL_GPU === "1";
   try {
@@ -65,12 +74,16 @@ async function main() {
     });
     const results = [];
     for (const map of save ? ["benchmark"] : ["default", "crowded"])
-      for (const low of [false, true])
-        for (const speed of [1, 8]) {
+      for (const quality of profiles)
+        for (const speed of speeds) {
           const page = await browser.newPage({
             viewport: { width: 1920, height: 1080 },
           });
-          await page.goto(server.resolvedUrls.local[0] + (low ? "?low" : ""));
+          await page.addInitScript(
+            ({ key, profile }) => localStorage.setItem(key, profile),
+            { key: storageKey, profile: quality },
+          );
+          await page.goto(server.resolvedUrls.local[0]);
           await page.locator("#pause").waitFor();
           if (map !== "default") {
             await page.locator("#files").click();
@@ -100,7 +113,7 @@ async function main() {
             map,
             renderer,
             hardwareRequested: hardware,
-            graphics: low ? "low" : "high",
+            graphics: quality,
             speed,
             fps: await read("fps"),
             low1: await read("low"),

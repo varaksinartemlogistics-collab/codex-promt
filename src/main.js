@@ -282,6 +282,13 @@ function inspectJunction(i) {
       try {
         act();
         $("#signal-note").textContent = cycle();
+        for (const approach of light.approaches) {
+          const neighbour =
+            approach.link.a === i ? approach.link.b : approach.link.a;
+          $("#signal-green-" + neighbour).value = String(
+            signalGreen(g, light, approach),
+          );
+        }
         business.toast("Светофор перенастроен");
       } catch (error) {
         business.toast(error.message);

@@ -9,6 +9,9 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { decode } from "../src/storage.js";
 
+// Managed Chromium can deny file: navigation. The optional intercepted URL
+// serves only this HTML from memory while all actual networking stays offline.
+const isolated = process.env.OFFLINE_INTERCEPT === "1";
 const engines = { chromium, firefox, webkit };
 const options = {
   chromium: {
@@ -49,13 +52,23 @@ async function scenario(name) {
         errors.push(message.text());
       }
     });
+    const file = resolve("dist/Transport-Empire.html");
+    const documentUrl = isolated
+      ? "http://127.0.0.1:3080/?low"
+      : pathToFileURL(file).href + "?low";
+    if (isolated)
+      await page.route(documentUrl, (route) =>
+        route.fulfill({ contentType: "text/html", body: readFileSync(file) }),
+      );
     page.on("request", (r) => {
-      if (/^https?:/.test(r.url())) errors.push(r.url());
+      if (
+        /^https?:/.test(r.url()) &&
+        !(isolated && r.url() === documentUrl && r.isNavigationRequest())
+      )
+        errors.push(r.url());
     });
     await page.context().setOffline(true);
-    await page.goto(
-      pathToFileURL(resolve("dist/Transport-Empire.html")).href + "?low",
-    );
+    await page.goto(documentUrl);
     await page.waitForFunction(() => window.inlineModels >= 7);
     const click = (s) => page.locator(s).dispatchEvent("click");
     const toast = (text) =>
