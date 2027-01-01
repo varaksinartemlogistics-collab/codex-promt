@@ -30,6 +30,21 @@ async function scenario(name) {
       acceptDownloads: true,
     });
     const errors = [];
+    const standalone = resolve("dist/Transport-Empire.html");
+    const loopback = process.env.OFFLINE_LOOPBACK === "1";
+    const entry = loopback
+      ? "http://127.0.0.1:37841/Transport-Empire.html?low"
+      : pathToFileURL(standalone).href + "?low";
+    if (loopback) {
+      // Managed browsers may prohibit file URLs. This exercises the same HTML
+      // bytes offline at an intercepted origin without claiming file support.
+      await page.route(entry, (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: readFileSync(standalone),
+        }),
+      );
+    }
     await page.addInitScript(() => {
       window.inlineModels = 0;
       const load = window.fetch;
@@ -50,12 +65,10 @@ async function scenario(name) {
       }
     });
     page.on("request", (r) => {
-      if (/^https?:/.test(r.url())) errors.push(r.url());
+      if (r.url() !== entry && /^https?:/.test(r.url())) errors.push(r.url());
     });
     await page.context().setOffline(true);
-    await page.goto(
-      pathToFileURL(resolve("dist/Transport-Empire.html")).href + "?low",
-    );
+    await page.goto(entry);
     await page.waitForFunction(() => window.inlineModels >= 7);
     const click = (s) => page.locator(s).dispatchEvent("click");
     const toast = (text) =>
@@ -136,8 +149,7 @@ async function scenario(name) {
     assert.equal(await page.locator("section").count(), 1);
     assert.deepEqual(errors, []);
     console.log(
-      name +
-        ": file:// offline save, reload, export, import, backup and fallback OK",
+      `${name}: ${loopback ? "intercepted standalone" : "file://"} offline models and saves OK`,
     );
   } finally {
     await b.close();
