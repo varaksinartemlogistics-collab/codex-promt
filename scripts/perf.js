@@ -7,7 +7,7 @@
 // extra vehicles). Speeds 1× and 8×, high graphics and ?low. Headless Chrome
 // renders with software WebGL, so this is a relative regression check, not a
 // measurement on target hardware (docs/spec/part-10.md, section 30).
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { preview } from "vite";
 import { network } from "./rail-stress.js";
@@ -87,9 +87,11 @@ async function main() {
           await page.locator("#pause").waitFor();
           if (map !== "default") {
             await page.locator("#files").click();
-            await page
-              .locator("#upload")
-              .setInputFiles(save ?? "artifacts/perf-crowded.json");
+            await page.locator("#upload").setInputFiles({
+              name: "benchmark.json",
+              mimeType: "application/json",
+              buffer: readFileSync(save ?? "artifacts/perf-crowded.json"),
+            });
             await page.locator("#panel").waitFor({ state: "hidden" });
           }
           const renderer = await page.evaluate(() => {
