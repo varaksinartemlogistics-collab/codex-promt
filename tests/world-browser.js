@@ -44,9 +44,18 @@ try {
   await page.reload();
   await farCity.waitFor({ state: "attached" });
   assert.equal(await page.locator("[data-site]").count(), 24);
+  await page.locator("#menu").click();
+  for (const profile of ["medium", "high", "low"]) {
+    await page.locator("#graphics").selectOption(profile);
+    await page.waitForFunction(
+      (value) => localStorage.getItem("te-graphics") === value,
+      profile,
+    );
+    assert.equal(await page.locator("#graphics").inputValue(), profile);
+  }
   assert.deepEqual(errors, []);
   console.log(
-    "XL selection, overview, minimap navigation, city inspection and reload passed",
+    "XL selection, overview, minimap navigation, city inspection, reload and three graphics profiles passed",
   );
 } finally {
   await browser?.close();
