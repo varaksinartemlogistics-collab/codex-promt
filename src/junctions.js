@@ -15,8 +15,8 @@ export const junctionName = (number) => "Узел " + number;
 export const signalGreens = [30, 60, 90, 120];
 export const defaultGreen = 60;
 const spacing = (site) => (isJunction(site) ? 6 : 10);
-// Own green of single approaches: `{ <neighbour id>: ticks }`. The default and
-// the node-wide `green` are not repeated there.
+// Own green of single approaches: `{ <neighbour id>: ticks }`. Any allowed
+// duration can override the node-wide green, including the default 60 ticks.
 export function validGreens(greens) {
   if (greens === undefined) return true;
   if (!greens || typeof greens !== "object" || Array.isArray(greens))
@@ -26,9 +26,7 @@ export function validGreens(greens) {
     keys.length > 0 &&
     keys.every(
       (key) =>
-        /^(0|[1-9]\d*)$/.test(key) &&
-        greens[key] !== defaultGreen &&
-        signalGreens.includes(greens[key]),
+        /^(0|[1-9]\d*)$/.test(key) && signalGreens.includes(greens[key]),
     )
   );
 }
