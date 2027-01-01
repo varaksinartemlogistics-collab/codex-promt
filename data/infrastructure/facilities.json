@@ -1,0 +1,12 @@
+{
+  "warehouse": {
+    "capacity": [120, 200, 280],
+    "upgradeCosts": [240000, 420000]
+  },
+  "rail": {
+    "baseWagons": 3,
+    "maxWagons": 5,
+    "wagonCost": 150000,
+    "extensionCost": 200000
+  }
+}

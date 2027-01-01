@@ -2,6 +2,7 @@
 // transfer. Only each vehicle's own departures are stored; the rest is derived.
 import { terminalInterval } from "./terminals.js";
 import { platforms } from "./platforms.js";
+import { vehicleFor } from "./content.js";
 
 export const dwell = 10;
 export const day = 100;
@@ -9,7 +10,7 @@ export const day = 100;
 // round trip, a number is the shortest gap in ticks between two departures.
 export const intervals = [0, "even", 25, 50, 100, 200];
 export const titleLimit = 40;
-export const speed = (mode) => (mode === "road" ? 0.35 : 0.5);
+export const speed = (mode, passenger) => vehicleFor(mode, passenger).speed;
 
 export function sameRoute(a, b) {
   return (
@@ -24,7 +25,7 @@ export function sameRoute(a, b) {
 // Driving both ways plus the two stops, without any queueing. Deliberately not
 // measured: an even interval built on measured trips would feed on its own waits.
 export const roundTrip = (line) =>
-  2 * (Math.ceil(line.length / speed(line.mode)) + dwell);
+  2 * (Math.ceil(line.length / speed(line.mode, line.passenger)) + dwell);
 
 const running = (line) => !line.selling && line.depot !== "parked";
 const working = (fleet) => fleet.filter(running).length;

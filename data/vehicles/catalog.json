@@ -1,0 +1,48 @@
+[
+  {
+    "id": "truck",
+    "mode": "road",
+    "passenger": false,
+    "price": 180000,
+    "load": 8,
+    "runningCost": 85,
+    "speed": 0.35,
+    "asset": "truck",
+    "availableFrom": "diesel"
+  },
+  {
+    "id": "bus",
+    "mode": "road",
+    "passenger": true,
+    "price": 220000,
+    "load": 12,
+    "runningCost": 85,
+    "speed": 0.35,
+    "asset": "bus",
+    "availableFrom": "diesel"
+  },
+  {
+    "id": "freight-train",
+    "mode": "rail",
+    "passenger": false,
+    "price": 560000,
+    "load": 8,
+    "runningCost": 185,
+    "speed": 0.5,
+    "asset": "locomotive",
+    "availableFrom": "diesel",
+    "wagonAsset": "freight-wagon"
+  },
+  {
+    "id": "passenger-train",
+    "mode": "rail",
+    "passenger": true,
+    "price": 650000,
+    "load": 12,
+    "runningCost": 185,
+    "speed": 0.5,
+    "asset": "locomotive",
+    "availableFrom": "diesel",
+    "wagonAsset": "passenger-wagon"
+  }
+]

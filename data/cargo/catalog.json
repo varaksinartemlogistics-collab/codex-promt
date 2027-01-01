@@ -1,0 +1,50 @@
+[
+  {
+    "id": "quarry",
+    "name": "Камень",
+    "mass": 1.6,
+    "volume": 1,
+    "kind": "навалочный",
+    "factoryRate": 95
+  },
+  {
+    "id": "brick",
+    "name": "Кирпич",
+    "mass": 1.5,
+    "volume": 1,
+    "kind": "генеральный",
+    "factoryRate": 95
+  },
+  {
+    "id": "farm",
+    "name": "Зерно",
+    "mass": 0.8,
+    "volume": 1.2,
+    "kind": "насыпной",
+    "factoryRate": 95
+  },
+  {
+    "id": "mill",
+    "name": "Мука",
+    "mass": 0.7,
+    "volume": 1.1,
+    "kind": "генеральный",
+    "factoryRate": 95
+  },
+  {
+    "id": "forest",
+    "name": "Древесина",
+    "mass": 0.9,
+    "volume": 1.4,
+    "kind": "длинномерный",
+    "factoryRate": 95
+  },
+  {
+    "id": "sawmill",
+    "name": "Доски",
+    "mass": 0.6,
+    "volume": 1.1,
+    "kind": "генеральный",
+    "factoryRate": 95
+  }
+]

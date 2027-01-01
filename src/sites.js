@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { alignment } from "./alignment.js";
+import { buildingRenderer } from "./content.js";
 
 // Candidate translations in order of increasing displacement, independent of
 // the order links were built. No randomness is consumed while fitting a lot.
@@ -534,10 +535,11 @@ export function createSites(scene, sites, seed, links = []) {
     if (type === "junction") continue;
     lots = [];
     origin = new THREE.Matrix4().makeTranslation(x, 0, z);
-    if (type === "city") town();
+    const renderer = buildingRenderer(type);
+    if (renderer === "town") town();
     else {
       tube(
-        type === "quarry" ? 0xd3ba91 : 0xb6ac93,
+        renderer === "quarry" ? 0xd3ba91 : 0xb6ac93,
         0,
         0.035,
         0,
@@ -545,11 +547,12 @@ export function createSites(scene, sites, seed, links = []) {
         0.07,
         11.43,
       );
-      if (type === "brick") factory();
-      if (type === "quarry") quarry();
-      if (type === "farm") farm();
-      if (type === "mill") mill();
-      if (type === "forest" || type === "sawmill") lumber(type === "sawmill");
+      if (renderer === "factory") factory();
+      if (renderer === "quarry") quarry();
+      if (renderer === "farm") farm();
+      if (renderer === "mill") mill();
+      if (renderer === "forest" || renderer === "sawmill")
+        lumber(renderer === "sawmill");
       if (warehouseLevel >= 1) warehouse(1);
       if (warehouseLevel >= 2) warehouse(-1);
     }

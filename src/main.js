@@ -1,3 +1,4 @@
+import { freightName } from "./content.js";
 import { marketPanel } from "./market-panel.js";
 import { yardPanel } from "./cargo-panel.js";
 import { warehousePanel } from "./warehouse-panel";
@@ -198,17 +199,6 @@ addEventListener("keydown", (e) => {
     if (!e.repeat) $("#pause").click();
   }
 });
-const goods = [
-  "Пассажиры",
-  "Камень",
-  "Кирпич",
-  "Пассажиры",
-  "Зерно",
-  "Мука",
-  "Пассажиры",
-  "Древесина",
-  "Доски",
-];
 function inspectJunction(i) {
   const s = g.sites[i];
   const links = g.links.filter(({ a, b }) => a === i || b === i).length;
@@ -337,7 +327,7 @@ function inspect(i) {
   let lastInfo;
   refresh = () => {
     updateMarket();
-    const info = `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${goods[i]} · ${s.stock}</p>`;
+    const info = `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${freightName(s.type)} · ${s.stock}</p>`;
     if (lastInfo !== info) $("#info").innerHTML = lastInfo = info;
     updateTerminal();
     updateWarehouse();
