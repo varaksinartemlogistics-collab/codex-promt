@@ -25,13 +25,21 @@ import { encode, decode } from "../src/storage.js";
 
 // Берёзов – two nodes – Северск on a new railway. `double` is the number of
 // links (from Берёзов) that get a second track.
-function line({ double = 0, sidings = 0 } = {}) {
+function line({ double = 0, sidings = 0, long = false } = {}) {
   const g = newGame(1950);
   g.balance = 100_000_000;
   g.ledger[0].amount = 5_000_000;
   g.ledger.push({ tick: 0, label: "Тестовый взнос", amount: 95_000_000 });
-  const near = addJunction(g, "rail", { x: 7, z: -3 });
-  const far = addJunction(g, "rail", { x: 6, z: -13 });
+  const near = addJunction(
+    g,
+    "rail",
+    long ? { x: -25, z: 10 } : { x: 7, z: -3 },
+  );
+  const far = addJunction(
+    g,
+    "rail",
+    long ? { x: -30, z: -25 } : { x: 6, z: -13 },
+  );
   build(g, 0, near, "rail", 0);
   build(g, near, far, "rail", 0);
   build(g, far, 6, "rail", 0);
@@ -284,6 +292,26 @@ test("a second track is not lifted under two trains that would meet", () => {
   run(g, 1500, () => assertSameDirectionSeparated(g));
   validate(structuredClone(g));
   assert.ok(g.lines.reduce((n, l) => n + l.trips, 0) > trips);
+});
+
+test("autoblock followers block lifting only links in their shared section", () => {
+  const { g, links } = line({ double: 3, long: true });
+  const unused = g.links.find(
+    (l) => l.mode === "rail" && l.a === 1 && l.b === 6,
+  );
+  buildSecondTrack(g, unused);
+  for (let i = 0; i < 6; i++) buy(g, 0, 6, "rail");
+  let conflict;
+  for (let i = 0; i < 1000 && !conflict; i++) {
+    run(g, 1);
+    conflict = liftConflict(g, links[1]);
+  }
+  assert.ok(conflict, "followers share the same double section");
+  assert.equal(conflict[0].returning, conflict[1].returning);
+  assert.throws(() => removeSecondTrack(g, links[1]), /сходятся на участке/);
+  assert.equal(liftConflict(g, unused), undefined);
+  assert.equal(removeSecondTrack(g, unused).double, undefined);
+  validate(g);
 });
 
 test("lifting a second track that is not there is refused", () => {
