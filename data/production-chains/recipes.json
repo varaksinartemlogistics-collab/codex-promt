@@ -1,0 +1,44 @@
+[
+  {
+    "id": "quarry",
+    "inputs": {},
+    "interval": 5,
+    "output": 1
+  },
+  {
+    "id": "brick",
+    "inputs": {
+      "quarry": 1
+    },
+    "interval": 6,
+    "output": 1
+  },
+  {
+    "id": "farm",
+    "inputs": {},
+    "interval": 5,
+    "output": 1
+  },
+  {
+    "id": "mill",
+    "inputs": {
+      "farm": 1
+    },
+    "interval": 5,
+    "output": 1
+  },
+  {
+    "id": "forest",
+    "inputs": {},
+    "interval": 5,
+    "output": 1
+  },
+  {
+    "id": "sawmill",
+    "inputs": {
+      "forest": 1
+    },
+    "interval": 7,
+    "output": 1
+  }
+]

@@ -249,7 +249,13 @@ export function blockWait(game, line) {
   const { section, at } = place(game, line);
   return (
     !!section.autoblock &&
-    !!blockedBy(game, line, section, at + speed(line.mode), false)
+    !!blockedBy(
+      game,
+      line,
+      section,
+      at + speed(line.mode, line.passenger),
+      false,
+    )
   );
 }
 

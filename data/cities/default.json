@@ -1,0 +1,29 @@
+{
+  "id": "city",
+  "name": "Пассажиры",
+  "building": "town",
+  "initialWaiting": 12,
+  "waitingLimit": 60,
+  "passengerInterval": 8,
+  "passengerRate": 55,
+  "marketLimit": 48,
+  "residentsPerUnit": 3000,
+  "handlingFee": 300,
+  "demand": [
+    {
+      "cargo": "brick",
+      "base": 50,
+      "daily": 2
+    },
+    {
+      "cargo": "mill",
+      "base": 44,
+      "daily": 3
+    },
+    {
+      "cargo": "sawmill",
+      "base": 48,
+      "daily": 2
+    }
+  ]
+}

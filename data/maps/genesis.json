@@ -1,0 +1,105 @@
+{
+  "id": "genesis",
+  "capital": 5000000,
+  "sites": [
+    {
+      "id": "berezov",
+      "type": "city",
+      "x": 3,
+      "z": 6,
+      "name": "Берёзов",
+      "population": 3400
+    },
+    {
+      "id": "stone-quarry",
+      "type": "quarry",
+      "x": -36,
+      "z": -13,
+      "name": "Каменный карьер",
+      "population": 0
+    },
+    {
+      "id": "brickworks",
+      "type": "brick",
+      "x": -17,
+      "z": 0,
+      "name": "Кирпичный завод",
+      "population": 0
+    },
+    {
+      "id": "zarechye",
+      "type": "city",
+      "x": 39,
+      "z": -9,
+      "name": "Заречье",
+      "population": 2100
+    },
+    {
+      "id": "grain-farm",
+      "type": "farm",
+      "x": -35,
+      "z": 15,
+      "name": "Зерновая ферма",
+      "population": 0
+    },
+    {
+      "id": "flour-mill",
+      "type": "mill",
+      "x": -15,
+      "z": 21,
+      "name": "Мельница",
+      "population": 0
+    },
+    {
+      "id": "seversk",
+      "type": "city",
+      "x": 2,
+      "z": -21,
+      "name": "Северск",
+      "population": 2700
+    },
+    {
+      "id": "forestry",
+      "type": "forest",
+      "x": 41,
+      "z": 17,
+      "name": "Лесозаготовки",
+      "population": 0
+    },
+    {
+      "id": "lumber-mill",
+      "type": "sawmill",
+      "x": 13,
+      "z": 24,
+      "name": "Лесопилка",
+      "population": 0
+    }
+  ],
+  "links": [
+    {
+      "a": "berezov",
+      "b": "zarechye",
+      "mode": "road"
+    },
+    {
+      "a": "berezov",
+      "b": "seversk",
+      "mode": "road"
+    },
+    {
+      "a": "zarechye",
+      "b": "forestry",
+      "mode": "road"
+    },
+    {
+      "a": "flour-mill",
+      "b": "berezov",
+      "mode": "road"
+    },
+    {
+      "a": "stone-quarry",
+      "b": "seversk",
+      "mode": "rail"
+    }
+  ]
+}
