@@ -412,6 +412,53 @@ export function createSites(scene, sites, seed, links = []) {
     });
   }
 
+  function heavyIndustry(renderer) {
+    if (renderer === "coal-mine") {
+      lot(LANDMARK, () => {
+        shed(-2.2, -2.35, 0, 3.45, 2.6, 1.65, 0x646a67);
+        block(slate, -2.3, 2.55, -2.35, 1.52, 4.85, 1.45);
+        block(zinc, -2.3, 4.99, -2.35, 1.82, 0.26, 1.82);
+        tube(0xcd993f, -2.3, 4.51, -2.35, 0.67, 1.58, 0.67, pi / 2);
+      });
+      for (let i = 0; i < 3; i++)
+        lot(PROP, () =>
+          part(stone, 0x383c46, 1.8 + i, 0.45, 1.7, 1.6, 1.13 + i * 0.14, 1.7),
+        );
+      return;
+    }
+    const steelworks = renderer === "steelworks";
+    lot(LANDMARK, () =>
+      shed(-2.1, -2.27, 0, 4.24, 3.05, 2.46, steelworks ? 0x875049 : 0x4a6970),
+    );
+    if (steelworks)
+      lot(LANDMARK, () => {
+        tube(slate, 2.2, 2.52, -2.44, 2.12, 4.86, 2.12);
+        tube(zinc, 2.2, 4.35, -2.44, 2.23, 0.24, 2.23);
+        part(pyramid, 0x876b56, 2.2, 5.38, -2.44, 2.26, 0.94, 2.26);
+        tube(0xa36751, 2.2, 5.88, -2.44, 0.69, 0.94, 0.69);
+      });
+    for (let i = 0; i < 3; i++)
+      lot(PROP, () => {
+        const x = 1.15 + i * 1.1;
+        if (steelworks)
+          for (let j = 0; j < 3; j++)
+            block(
+              j % 2 ? zinc : slate,
+              x,
+              0.13 + j * 0.16,
+              2.54,
+              0.9,
+              0.16,
+              1.37,
+            );
+        else {
+          block(0x9f742f, x, 0.54, 2.54, 0.89, 0.96, 1.14);
+          block(slate, x, 0.14, 2.54, 0.98, 0.14, 1.26);
+          block(saffron, x, 1.01, 2.54, 0.88, 0.08, 1.12);
+        }
+      });
+  }
+
   function farm() {
     lot(BUILDING, () => {
       shed(-2.3, -2.61, 0, 3.21, 2.92, 1.96, red);
@@ -553,6 +600,8 @@ export function createSites(scene, sites, seed, links = []) {
       if (renderer === "mill") mill();
       if (renderer === "forest" || renderer === "sawmill")
         lumber(renderer === "sawmill");
+      if (["coal-mine", "steelworks", "machine-works"].includes(renderer))
+        heavyIndustry(renderer);
       if (warehouseLevel >= 1) warehouse(1);
       if (warehouseLevel >= 2) warehouse(-1);
     }

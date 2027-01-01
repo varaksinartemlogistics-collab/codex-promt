@@ -26,5 +26,17 @@
   {
     "id": "sawmill",
     "asset": "sawmill"
+  },
+  {
+    "id": "coal-mine",
+    "asset": "coal-mine"
+  },
+  {
+    "id": "steelworks",
+    "asset": "steelworks"
+  },
+  {
+    "id": "machine-works",
+    "asset": "machine-works"
   }
 ]

@@ -40,5 +40,34 @@
     },
     "interval": 7,
     "output": 1
+  },
+  {
+    "id": "iron-mine",
+    "inputs": {},
+    "interval": 7,
+    "output": 1
+  },
+  {
+    "id": "coal-mine",
+    "inputs": {},
+    "interval": 8,
+    "output": 1
+  },
+  {
+    "id": "steelworks",
+    "inputs": {
+      "iron-ore": 2,
+      "coal": 1
+    },
+    "interval": 13,
+    "output": 1
+  },
+  {
+    "id": "machine-works",
+    "inputs": {
+      "steel": 1
+    },
+    "interval": 15,
+    "output": 1
   }
 ]

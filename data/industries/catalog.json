@@ -34,5 +34,29 @@
     "cargo": "sawmill",
     "building": "sawmill",
     "initialStock": 0
+  },
+  {
+    "id": "iron-mine",
+    "cargo": "iron-ore",
+    "building": "quarry",
+    "initialStock": 48
+  },
+  {
+    "id": "coal-mine",
+    "cargo": "coal",
+    "building": "coal-mine",
+    "initialStock": 48
+  },
+  {
+    "id": "steelworks",
+    "cargo": "steel",
+    "building": "steelworks",
+    "initialStock": 0
+  },
+  {
+    "id": "machine-works",
+    "cargo": "equipment",
+    "building": "machine-works",
+    "initialStock": 0
   }
 ]

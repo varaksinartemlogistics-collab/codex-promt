@@ -173,7 +173,8 @@ const reach = (game, a, b) =>
 
 export function validCargo(game, accepts) {
   const cargo = game.cargo;
-  if (cargo === undefined) return game.lines.every((line) => !line.via);
+  if (cargo === undefined)
+    return game.lines.every((line) => !line.via || !line.load);
   const count = (n) => Number.isSafeInteger(n) && n >= 0;
   const station = (i) =>
     count(i) && !!game.sites[i] && !isJunction(game.sites[i]);
