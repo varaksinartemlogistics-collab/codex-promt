@@ -46,3 +46,24 @@ test("expanded routes take passengers, accept outer junctions and survive a save
   assert.deepEqual(route(game, a, b, "rail"), [a, mid, b]);
   assert.deepEqual(decode(encode(game)), game);
 });
+
+test("large maps can host the steel chain while retaining regional site indices", () => {
+  const size = "xl";
+  const large = newGame(1950, { size });
+  const combined = newGame(1950, { size, scenario: "industrial" });
+  assert.equal(combined.sites.length, large.sites.length + 4);
+  assert.deepEqual(
+    combined.sites
+      .slice(0, large.sites.length)
+      .map(({ name, x, z }) => [name, x, z]),
+    large.sites.map(({ name, x, z }) => [name, x, z]),
+  );
+  assert.ok(combined.links.length > 5);
+  for (const link of combined.links)
+    assert.ok(
+      large.links.some(
+        ({ a, b, mode }) => link.a === a && link.b === b && link.mode === mode,
+      ),
+    );
+  assert.deepEqual(decode(encode(combined)), combined);
+});

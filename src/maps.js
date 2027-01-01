@@ -1,3 +1,4 @@
+import { industries, map, validateMap } from "./content.js";
 import regions from "../data/maps/regions.json" with { type: "json" };
 
 export const mapSizes = {
@@ -11,10 +12,28 @@ export function mapSize(id = "classic") {
   return mapSizes[id];
 }
 
-export function regionalSites(id) {
-  const { scale } = mapSize(id);
-  if (scale === 1) return [];
-  return id === "xl" ? [...regions.regional, ...regions.xl] : regions.regional;
+const regionsBySize = {
+  classic: { sites: [], links: [] },
+  regional: regions.regional,
+  xl: {
+    sites: [...regions.regional.sites, ...regions.xl.sites],
+    links: [...regions.regional.links, ...regions.xl.links],
+  },
+};
+
+for (const [id, { sites, links }] of Object.entries(regionsBySize)) {
+  validateMap(
+    {
+      id,
+      capital: map.capital,
+      sites: [...map.sites, ...sites],
+      links: [...map.links, ...links],
+    },
+    industries,
+  );
 }
+
+export const regionalSites = (id = "classic") => regionsBySize[id].sites;
+export const regionalLinks = (id = "classic") => regionsBySize[id].links;
 
 export const junctionLimit = (id) => Math.round(48 * mapSize(id).scale ** 2);

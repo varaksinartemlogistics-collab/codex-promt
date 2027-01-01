@@ -9,7 +9,7 @@ import { distanceAt, trainLength } from "./crossings.js";
 import { isJunction, isSiding } from "./junctions.js";
 import { doublePath } from "./double-track.js";
 import { awaitsPlatform } from "./platforms.js";
-import { speed } from "./schedule.js";
+import { lineVehicle } from "./content.js";
 import { goesFirst, patience } from "./priority.js";
 
 export { patience, setPatience } from "./priority.js";
@@ -249,13 +249,7 @@ export function blockWait(game, line) {
   const { section, at } = place(game, line);
   return (
     !!section.autoblock &&
-    !!blockedBy(
-      game,
-      line,
-      section,
-      at + speed(line.mode, line.passenger),
-      false,
-    )
+    !!blockedBy(game, line, section, at + lineVehicle(line).speed, false)
   );
 }
 

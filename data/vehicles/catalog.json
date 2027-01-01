@@ -8,7 +8,8 @@
     "runningCost": 85,
     "speed": 0.35,
     "asset": "truck",
-    "availableFrom": "diesel"
+    "availableFrom": "diesel",
+    "name": "Грузовик"
   },
   {
     "id": "bus",
@@ -19,7 +20,8 @@
     "runningCost": 85,
     "speed": 0.35,
     "asset": "bus",
-    "availableFrom": "diesel"
+    "availableFrom": "diesel",
+    "name": "Автобус"
   },
   {
     "id": "freight-train",
@@ -31,7 +33,8 @@
     "speed": 0.5,
     "asset": "locomotive",
     "availableFrom": "diesel",
-    "wagonAsset": "freight-wagon"
+    "wagonAsset": "freight-wagon",
+    "name": "Грузовой поезд"
   },
   {
     "id": "passenger-train",
@@ -43,6 +46,61 @@
     "speed": 0.5,
     "asset": "locomotive",
     "availableFrom": "diesel",
-    "wagonAsset": "passenger-wagon"
+    "wagonAsset": "passenger-wagon",
+    "name": "Пассажирский поезд"
+  },
+  {
+    "id": "dump-truck",
+    "mode": "road",
+    "passenger": false,
+    "price": 210000,
+    "load": 10,
+    "runningCost": 95,
+    "speed": 0.35,
+    "asset": "dump-truck",
+    "cargoClass": "bulk",
+    "availableFrom": "diesel",
+    "name": "Самосвал"
+  },
+  {
+    "id": "ore-train",
+    "mode": "rail",
+    "passenger": false,
+    "price": 640000,
+    "load": 12,
+    "runningCost": 205,
+    "speed": 0.5,
+    "asset": "locomotive",
+    "cargoClass": "bulk",
+    "availableFrom": "diesel",
+    "wagonAsset": "hopper-wagon",
+    "name": "Поезд с хопперами"
+  },
+  {
+    "id": "flatbed-truck",
+    "mode": "road",
+    "passenger": false,
+    "price": 200000,
+    "load": 9,
+    "runningCost": 90,
+    "speed": 0.35,
+    "asset": "flatbed-truck",
+    "cargoClass": "flatbed",
+    "availableFrom": "diesel",
+    "name": "Бортовой грузовик"
+  },
+  {
+    "id": "flatbed-train",
+    "mode": "rail",
+    "passenger": false,
+    "price": 610000,
+    "load": 10,
+    "runningCost": 195,
+    "speed": 0.5,
+    "asset": "locomotive",
+    "cargoClass": "flatbed",
+    "availableFrom": "diesel",
+    "wagonAsset": "flatbed-wagon",
+    "name": "Поезд с платформами"
   }
 ]

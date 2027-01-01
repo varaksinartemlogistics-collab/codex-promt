@@ -1,3 +1,4 @@
+import { scenarios } from "./content.js";
 import { list, load, save, encode, decode } from "./storage";
 import { $ } from "./ui";
 import { date } from "./clock";
@@ -12,11 +13,17 @@ export function library({ g, openPanel, replace, toast }) {
           `<option value="${id}"${id === (g.size ?? "classic") ? " selected" : ""}>${label}</option>`,
       )
       .join("");
+    const scenarioOptions = [{ id: "", name: "Долина" }, ...scenarios]
+      .map(
+        ({ id, name }) =>
+          `<option value="${id}"${id === (g.scenario ?? "") ? " selected" : ""}>${name}</option>`,
+      )
+      .join("");
     openPanel(
       "Мои игры",
       `<div id="slots"></div><section>
  <button id="export">Экспорт файла</button><button id="import">Импорт</button><input id="upload" type="file" accept=".json" hidden>
- </section><section><p>Новая игра · номер карты</p><input type="number" step="1" id="seed" value="${Math.floor(Math.random() * 1e6)}"><label>Размер карты <select id="map-size">${sizes}</select></label><button id="start" class="primary">Начать</button></section>
+ </section><section><p>Новая игра · номер карты</p><input type="number" step="1" id="seed" value="${Math.floor(Math.random() * 1e6)}"><label>Размер карты <select id="map-size">${sizes}</select></label><label>Сценарий <select id="scenario">${scenarioOptions}</select></label><button id="start" class="primary">Начать</button></section>
  <p>Перед сменой карты текущая игра сохраняется в автослот. Для долгого хранения используйте отдельный слот или экспорт.</p>`,
     );
     const slots = $("#slots");
@@ -35,7 +42,10 @@ export function library({ g, openPanel, replace, toast }) {
     }
     $("#start").onclick = safe(() =>
       switchTo(
-        newGame($("#seed").valueAsNumber, { size: $("#map-size").value }),
+        newGame($("#seed").valueAsNumber, {
+          size: $("#map-size").value,
+          scenario: $("#scenario").value || undefined,
+        }),
       ),
     );
     $("#export").onclick = safe(() => {

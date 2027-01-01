@@ -33,8 +33,9 @@ export function decode(text) {
     throw new Error("Нарушена целостность сохранения");
   try {
     const original = validate(file.game);
-    // Sized worlds were introduced after shared centreline migration.
-    if (original.size !== undefined) return original;
+    // Expanded maps were introduced after shared centreline migration.
+    if (original.size !== undefined || original.scenario !== undefined)
+      return original;
     const migrated = separateLegacyLinks(original);
     return migrated === original ? original : validate(migrated);
   } catch {
