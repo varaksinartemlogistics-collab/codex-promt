@@ -30,7 +30,25 @@ async function scenario(name) {
       acceptDownloads: true,
     });
     const errors = [];
+    await page.addInitScript(() => {
+      window.inlineModels = 0;
+      const load = window.fetch;
+      window.fetch = (...args) => {
+        const url = typeof args[0] === "string" ? args[0] : args[0].url;
+        if (url.startsWith("data:model/gltf-binary;base64,"))
+          window.inlineModels++;
+        return load(...args);
+      };
+    });
     page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (message) => {
+      if (
+        message.type() === "warning" &&
+        message.text().startsWith("Модель ")
+      ) {
+        errors.push(message.text());
+      }
+    });
     page.on("request", (r) => {
       if (/^https?:/.test(r.url())) errors.push(r.url());
     });
@@ -38,6 +56,7 @@ async function scenario(name) {
     await page.goto(
       pathToFileURL(resolve("dist/Transport-Empire.html")).href + "?low",
     );
+    await page.waitForFunction(() => window.inlineModels >= 7);
     const click = (s) => page.locator(s).dispatchEvent("click");
     const toast = (text) =>
       page.getByText(text, { exact: true }).last().waitFor();

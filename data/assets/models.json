@@ -1,0 +1,77 @@
+{
+  "diesel-freight": {
+    "category": "vehicles",
+    "catalog": "GEN-009",
+    "source": "diesel.glb",
+    "url": "https://mint.gg/free-3d-models/diesel-freight-locomotive",
+    "author": "Kenney (distributed by Mint)",
+    "license": "CC0-1.0",
+    "budget": 8000,
+    "size": [1.75, 0.94, 0.75],
+    "yaw": 90,
+    "bogies": true
+  },
+  "city-bus": {
+    "category": "vehicles",
+    "catalog": "PACK-04",
+    "source": "city/variants/motion/veiculos/onibus.glb",
+    "url": "https://github.com/kayquer/kit-cidade-lowpoly/blob/7936e2e069c0dee5804eff67b023a3f982af415d/variants/motion/veiculos/onibus.glb",
+    "author": "kkyqr",
+    "license": "CC0-1.0",
+    "budget": 4000,
+    "size": [1.57, 0.83, 0.59],
+    "yaw": -90,
+    "wheels": "roda_"
+  },
+  "city-house": {
+    "category": "buildings",
+    "catalog": "PACK-04",
+    "source": "city/models/residencial/casa_simples_regular.glb",
+    "url": "https://github.com/kayquer/kit-cidade-lowpoly/blob/7936e2e069c0dee5804eff67b023a3f982af415d/models/residencial/casa_simples_regular.glb",
+    "author": "kkyqr",
+    "license": "CC0-1.0",
+    "budget": 2000,
+    "size": [1, 1, 1]
+  },
+  "city-apartments": {
+    "category": "buildings",
+    "catalog": "PACK-04",
+    "source": "city/models/residencial/predio_apartamentos_regular.glb",
+    "url": "https://github.com/kayquer/kit-cidade-lowpoly/blob/7936e2e069c0dee5804eff67b023a3f982af415d/models/residencial/predio_apartamentos_regular.glb",
+    "author": "kkyqr",
+    "license": "CC0-1.0",
+    "budget": 2000,
+    "size": [1, 1, 1]
+  },
+  "brickworks": {
+    "category": "industries",
+    "catalog": "PACK-04",
+    "source": "city/models/industrial/olaria.glb",
+    "url": "https://github.com/kayquer/kit-cidade-lowpoly/blob/7936e2e069c0dee5804eff67b023a3f982af415d/models/industrial/olaria.glb",
+    "author": "kkyqr",
+    "license": "CC0-1.0",
+    "budget": 5000,
+    "size": [1, 1, 1]
+  },
+  "industrial-warehouse": {
+    "category": "infrastructure",
+    "catalog": "PACK-04",
+    "source": "city/models/industrial/galpao.glb",
+    "url": "https://github.com/kayquer/kit-cidade-lowpoly/blob/7936e2e069c0dee5804eff67b023a3f982af415d/models/industrial/galpao.glb",
+    "author": "kkyqr",
+    "license": "CC0-1.0",
+    "budget": 2000,
+    "size": [1, 1, 1]
+  },
+  "iso-container": {
+    "category": "infrastructure",
+    "catalog": "GEN-055",
+    "source": "container.glb",
+    "url": "https://kernelcad.com/catalog/props/shipping-container/",
+    "author": "kernelCAD",
+    "license": "CC0-1.0",
+    "budget": 600,
+    "size": [1, 1, 1],
+    "fromYear": 1970
+  }
+}

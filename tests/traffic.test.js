@@ -174,3 +174,25 @@ test("many vehicles grow the instanced meshes without losing instances", () => {
   update();
   assert.equal(drawn(view), count);
 });
+
+test("growing an instanced fleet disposes the replaced instance buffer", () => {
+  const view = scene();
+  const g = fleet();
+  const update = createTraffic(view, g);
+  update();
+  const firstBus = view.children.find((mesh) => mesh.name === "bus");
+  let disposed = false;
+  firstBus.addEventListener("dispose", () => {
+    disposed = true;
+  });
+  const bus = g.lines[0];
+  g.lines = Array.from({ length: 65 }, (_, i) => ({
+    ...bus,
+    id: i + 1,
+    wait: 0,
+    distance: bus.length * 0.5,
+  }));
+  update();
+  assert.ok(disposed);
+  assert.equal(view.children.find((mesh) => mesh.name === "bus").count, 65);
+});
