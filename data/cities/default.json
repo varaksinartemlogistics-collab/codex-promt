@@ -24,6 +24,11 @@
       "cargo": "sawmill",
       "base": 48,
       "daily": 2
+    },
+    {
+      "cargo": "equipment",
+      "base": 68,
+      "daily": 2
     }
   ]
 }

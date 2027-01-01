@@ -1,10 +1,10 @@
+import { cargoFor, freightName, lineVehicle, vehicleFor } from "./content.js";
 import { awaitsPlatform, busyAssignment, platformStatus } from "./platforms";
 import { depotEnds, recall, release } from "./depots";
 import { originIndex } from "./terminals";
 import { offer } from "./market-panel.js";
 import {
   batchOnLine,
-  cargoTypes,
   isFeeder,
   isOnward,
   readyUnits,
@@ -134,9 +134,9 @@ export function company({
     for (const origin of onward)
       list.push({
         via: { origin, dest: b },
-        label: `Вывезти: ${cargoTypes[g.sites[origin].type].name} (${name(origin)})`,
+        label: `Вывезти: ${freightName(g.sites[origin].type)} (${name(origin)})`,
       });
-    if (cargoTypes[from.type])
+    if (cargoFor(from.type))
       g.sites.forEach((site, dest) => {
         if (dest !== a && dest !== b && accepts(from.type, site.type))
           list.push({
@@ -165,14 +165,7 @@ export function company({
     if (!via && !direct && choices[0]?.via.origin !== a) via = choices[0]?.via;
     const passenger =
       !via && g.sites[a]?.type === "city" && g.sites[b]?.type === "city";
-    const vehicle =
-      mode === "road"
-        ? passenger
-          ? "Автобус"
-          : "Грузовик"
-        : passenger
-          ? "Пассажирский поезд"
-          : "Грузовой поезд";
+    const vehicle = vehicleFor(mode, passenger).name;
     const selectors = purchasing
       ? `<button id="byRoad" class="${mode === "road" ? "active" : ""}">Авто</button><button id="byRail" class="${mode === "rail" ? "active" : ""}">Поезд</button>`
       : "";
@@ -291,7 +284,9 @@ export function company({
             cargo.title =
               "Первое плечо: груз ляжет на склад перегрузки. Выручка придёт, когда вторая линия довезёт его получателю.";
           const cityDelivery = !via && !passenger && to === "city";
-          const cost = price(mode, passenger);
+          const cost = price(mode, passenger, line.vehicle);
+          $("#confirm").textContent =
+            lineVehicle(line).name + " · " + money(cost);
           let lastBalance, lastOffer;
           live(() => {
             if (cityDelivery) {
@@ -407,7 +402,7 @@ export function company({
       .join("");
     return `<label class="loading-rule">До полной загрузки
       <select aria-label="Ожидание загрузки линии №${line.id}" data-loading="${line.id}" ${line.selling ? "disabled" : ""}>${options}</select>
-    </label>${line.mode === "rail" ? priorityChoice(line) : ""}${line.mode === "rail" ? consistChoice(line) : ""}<button data-duplicate="${line.id}">Добавить транспорт · ${money(price(line.mode, line.passenger))}</button>${depotEnds(g, line).length ? `<button data-depot="${line.id}"></button>` : ""}`;
+    </label>${line.mode === "rail" ? priorityChoice(line) : ""}${line.mode === "rail" ? consistChoice(line) : ""}<button data-duplicate="${line.id}">Добавить транспорт · ${money(price(line.mode, line.passenger, line.vehicle))}</button>${depotEnds(g, line).length ? `<button data-depot="${line.id}"></button>` : ""}`;
   }
   function priorityChoice(line) {
     const current = line.priority ?? normalPriority;
@@ -506,7 +501,7 @@ export function company({
         (g.lines
           .map(
             (l) =>
-              `<section><b>№${l.id} · ${l.cargo} · ${l.mode === "road" ? "Авто" : "Поезд"}</b><p>${l.path.map(name).join(" → ")}${legNote(l)}</p><p id="line${l.id}"></p><button data-watch="${l.id}">${icon("Eye", 16)}Следить</button><button data-sell="${l.id}">${l.selling ? "После рейса" : "Продать"}</button>${lineActions(l)}</section>`,
+              `<section><b>№${l.id} · ${l.cargo} · ${l.vehicle ? lineVehicle(l).name : l.mode === "road" ? "Авто" : "Поезд"}</b><p>${l.path.map(name).join(" → ")}${legNote(l)}</p><p id="line${l.id}"></p><button data-watch="${l.id}">${icon("Eye", 16)}Следить</button><button data-sell="${l.id}">${l.selling ? "После рейса" : "Продать"}</button>${lineActions(l)}</section>`,
           )
           .join("") ||
           "<p>Парк пуст. Выберите «Маршруты», вид транспорта и две связанные станции.</p>"),
@@ -520,7 +515,8 @@ export function company({
       for (const l of g.lines) {
         if (l.mode === "rail") showConsist(l);
         const add = $(`[data-duplicate="${l.id}"]`);
-        add.disabled = l.selling || g.balance < price(l.mode, l.passenger);
+        add.disabled =
+          l.selling || g.balance < price(l.mode, l.passenger, l.vehicle);
         const depot = $(`[data-depot="${l.id}"]`);
         if (depot) {
           const label =

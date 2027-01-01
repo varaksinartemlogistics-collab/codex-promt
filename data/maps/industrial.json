@@ -1,0 +1,39 @@
+{
+  "id": "industrial",
+  "name": "Цепочка стали",
+  "sites": [
+    {
+      "id": "iron-mine-west",
+      "type": "iron-mine",
+      "x": -45,
+      "z": -31,
+      "name": "Железорудная шахта",
+      "population": 0
+    },
+    {
+      "id": "coal-mine-east",
+      "type": "coal-mine",
+      "x": 25,
+      "z": -34,
+      "name": "Угольная шахта",
+      "population": 0
+    },
+    {
+      "id": "steelworks-central",
+      "type": "steelworks",
+      "x": -10,
+      "z": -33,
+      "name": "Металлургический комбинат",
+      "population": 0
+    },
+    {
+      "id": "machine-works-east",
+      "type": "machine-works",
+      "x": 35,
+      "z": 5,
+      "name": "Машиностроительный завод",
+      "population": 0
+    }
+  ],
+  "links": []
+}

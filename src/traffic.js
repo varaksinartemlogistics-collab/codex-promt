@@ -7,6 +7,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { center, pitch, cars as carCount } from "./crossings.js";
 import { holdRoad } from "./headway.js";
 import { originOf } from "./cargo.js";
+import { cargo, cargoFor, lineVehicle, vehicleRenderer } from "./content.js";
 import { sidingWait } from "./blocks.js";
 import { loopShift } from "./sidings.js";
 import { doubleShift } from "./double-track.js";
@@ -92,21 +93,32 @@ function model(name) {
       z,
     );
   }
-  const road = name === "bus" || name === "truck";
+  const road = name === "bus" || name.endsWith("truck");
   const passenger = name === "bus" || name === "coach";
   const l = road ? 1.57 : 1.75,
     w = road ? 0.59 : 0.71;
-  const body = name === "truck" ? yellow : name === "bus" ? teal : red;
+  const body =
+    {
+      truck: yellow,
+      bus: teal,
+      "dump-truck": 0xdda13a,
+      "hopper-wagon": 0x527082,
+      "flatbed-truck": 0x7d99b3,
+      "flatbed-wagon": 0x7b8791,
+    }[name] ?? red;
   if (name.startsWith("load/")) {
     const type = name.slice(5);
-    const shade = {
-      quarry: 0xab9e88,
-      forest: 0x995d25,
-      sawmill: 0xd19a58,
-      brick: 0xb83616,
-      farm: 0xffc333,
-      mill: white,
-    }[type];
+    const shade =
+      {
+        quarry: 0xab9e88,
+        forest: 0x995d25,
+        sawmill: 0xd19a58,
+        brick: 0xb83616,
+        farm: 0xffc333,
+        mill: white,
+      }[type] ??
+      cargo[type].color ??
+      white;
     for (let i = -1; i <= 1; i++) {
       if (type === "forest") {
         part(
@@ -155,33 +167,66 @@ function model(name) {
       const offset = road ? -0.27 : 0;
       const bedLength = road ? 0.99 : 1.73;
       if (road) {
-        box(yellow, 0.517, 0.378, 0, 0.532, 0.35, w);
+        box(body, 0.517, 0.378, 0, 0.532, 0.35, w);
         box(glass, 0.517, 0.622, 0, 0.535, 0.207, w);
-        box(yellow, 0.517, 0.748, 0, 0.538, 0.065, w);
+        box(body, 0.517, 0.748, 0, 0.538, 0.065, w);
         box(steel, 0.79, 0.407, 0, 0.018, 0.116, 0.305);
       } else box(rubber, 0, 0.26, 0, pitch, 0.086, 0.165);
       box(steel, offset, 0.267, 0, bedLength, 0.084, w);
+      const hopper = name === "hopper-wagon" || name === "dump-truck";
+      const flat = name.startsWith("flatbed");
+      const sideHeight = flat ? 0.12 : hopper ? 0.39 : 0.29;
+      const sideY = 0.3 + sideHeight / 2;
       for (let side of [-1, 1]) {
-        box(body, offset, 0.425, side * (w / 2 - 0.022), bedLength, 0.29, 0.05);
+        box(
+          body,
+          offset,
+          sideY,
+          side * (w / 2 - 0.022),
+          bedLength,
+          sideHeight,
+          0.05,
+        );
         box(
           body,
           offset + side * (bedLength / 2 - 0.028),
-          0.425,
+          sideY,
           0,
           0.054,
-          0.29,
+          sideHeight,
           w,
         );
         for (let i = -2; i <= 2; i++)
           box(
             body,
             offset + i * bedLength * 0.21,
-            0.424,
+            sideY,
             (side * w) / 2,
             0.047,
-            0.31,
+            sideHeight + 0.018,
             0.05,
           );
+      }
+      if (hopper) {
+        box(steel, offset, 0.23, 0, bedLength * 0.62, 0.21, w * 0.67);
+        box(
+          white,
+          offset + 0.14,
+          0.54,
+          w / 2 + 0.006,
+          bedLength * 0.31,
+          0.03,
+          0.014,
+        );
+        box(
+          white,
+          offset + 0.14,
+          0.54,
+          -w / 2 - 0.006,
+          bedLength * 0.31,
+          0.03,
+          0.014,
+        );
       }
     }
   }
@@ -259,7 +304,10 @@ export function createTraffic(scene, game) {
           );
       }
       if (!visible) continue;
-      const load = "load/" + game.sites[originOf(line)].type;
+      const load = "load/" + cargoFor(game.sites[originOf(line)].type);
+      const power = vehicleRenderer(line);
+      const wagon = road ? undefined : vehicleRenderer(line, true);
+      const wagonCapacity = lineVehicle(line).load;
       for (let i = 0; i < count; i++) {
         if (road) {
           const p = lane(game, line);
@@ -287,17 +335,21 @@ export function createTraffic(scene, game) {
             .makeRotationY(-Math.atan2(b.z - a.z, b.x - a.x))
             .setPosition((a.x + b.x) / 2, 0.18, (a.z + b.z) / 2);
         }
-        const type = road
-          ? line.passenger
-            ? "bus"
-            : "truck"
-          : i === count - 1
+        const style = road || i === count - 1 ? power : wagon;
+        const type =
+          style === "locomotive"
             ? "engine"
-            : line.passenger
+            : style === "passenger-wagon"
               ? "coach"
-              : "wagon";
+              : style === "freight-wagon"
+                ? "wagon"
+                : style;
         emit(type, world);
-        if ((type === "truck" || type === "wagon") && line.load > i * 8) {
+        if (
+          !line.passenger &&
+          (road || i < count - 1) &&
+          line.load > i * wagonCapacity
+        ) {
           if (road) emit(load, loaded.multiplyMatrices(world, carrying));
           else emit(load, world);
         }

@@ -68,8 +68,8 @@ function note(game, batch, event, ref) {
   if (batch.history.length > historyLimit) batch.history.splice(1, 1);
 }
 
-export function createBatch(game, line, amount, value) {
-  const cargo = (game.cargo ??= {
+export function openCargo(game) {
+  return (game.cargo ??= {
     nextId: 1,
     made: 0,
     delivered: 0,
@@ -77,6 +77,10 @@ export function createBatch(game, line, amount, value) {
     batches: [],
     log: [],
   });
+}
+
+export function createBatch(game, line, amount, value) {
+  const cargo = openCargo(game);
   const origin = originOf(line);
   const batch = {
     id: cargo.nextId++,

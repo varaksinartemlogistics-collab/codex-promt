@@ -6,6 +6,7 @@ import eraDefinitions from "../data/eras/catalog.json" with { type: "json" };
 import facilities from "../data/infrastructure/facilities.json" with { type: "json" };
 import industryDefinitions from "../data/industries/catalog.json" with { type: "json" };
 import mapDefinition from "../data/maps/genesis.json" with { type: "json" };
+import industrialDefinition from "../data/maps/industrial.json" with { type: "json" };
 import recipeDefinitions from "../data/production-chains/recipes.json" with { type: "json" };
 import vehicleDefinitions from "../data/vehicles/catalog.json" with { type: "json" };
 
@@ -50,6 +51,13 @@ const proceduralRenderers = new Set([
   "locomotive",
   "freight-wagon",
   "passenger-wagon",
+  "coal-mine",
+  "steelworks",
+  "machine-works",
+  "dump-truck",
+  "hopper-wagon",
+  "flatbed-truck",
+  "flatbed-wagon",
 ]);
 
 export function validateContent(definitions) {
@@ -74,17 +82,25 @@ export function validateContent(definitions) {
         positive(type.mass) &&
         positive(type.volume) &&
         name(type.kind) &&
-        units(type.factoryRate),
+        units(type.factoryRate) &&
+        (type.color === undefined ||
+          (natural(type.color) && type.color <= 0xffffff)) &&
+        (type.vehicleClass === undefined || id(type.vehicleClass)),
       "cargo/" + type.id,
     );
   for (const era of Object.values(eras))
     requireContent(units(era.year), "eras/" + era.id);
-  const defaults = new Set();
+  const vehiclesByService = Object.create(null);
   for (const vehicle of Object.values(vehicles)) {
-    const key = vehicle.mode + "/" + vehicle.passenger;
+    const key = vehicleClassKey(
+      vehicle.mode,
+      vehicle.passenger,
+      vehicle.cargoClass,
+    );
     requireContent(
       mode(vehicle.mode) &&
         typeof vehicle.passenger === "boolean" &&
+        name(vehicle.name) &&
         units(vehicle.price) &&
         units(vehicle.load) &&
         positive(vehicle.speed) &&
@@ -94,12 +110,29 @@ export function validateContent(definitions) {
         (vehicle.mode === "rail"
           ? has(assets, vehicle.wagonAsset)
           : vehicle.wagonAsset === undefined) &&
-        !defaults.has(key),
+        (vehicle.cargoClass === undefined ||
+          (!vehicle.passenger && id(vehicle.cargoClass))) &&
+        !has(vehiclesByService, key),
       "vehicles/" + vehicle.id,
     );
-    defaults.add(key);
+    vehiclesByService[key] = vehicle;
   }
-  requireContent(defaults.size === 4, "vehicles/defaults");
+  for (const kind of ["road", "rail"]) {
+    for (const passenger of [true, false])
+      requireContent(
+        has(vehiclesByService, vehicleClassKey(kind, passenger)),
+        "vehicles/defaults",
+      );
+    for (const type of Object.values(cargo))
+      if (type.vehicleClass)
+        requireContent(
+          has(
+            vehiclesByService,
+            vehicleClassKey(kind, false, type.vehicleClass),
+          ),
+          "cargo/" + type.id + "/vehicleClass",
+        );
+  }
 
   const { warehouse, rail } = infrastructure ?? {};
   requireContent(
@@ -142,7 +175,10 @@ export function validateContent(definitions) {
         units(recipe.output) &&
         recipe.output <= warehouse.capacity[0] &&
         record(recipe.inputs) &&
-        Object.keys(recipe.inputs).length <= 1 &&
+        Object.values(recipe.inputs).reduce(
+          (total, amount) => total + amount,
+          0,
+        ) <= warehouse.capacity[0] &&
         Object.entries(recipe.inputs).every(
           ([key, amount]) =>
             outputs.has(key) &&
@@ -173,6 +209,46 @@ export function validateContent(definitions) {
       "cities/" + order.cargo,
     );
 
+  validateMap(map, industries);
+  const scenarios = index(definitions.scenarios ?? [], "maps/scenarios");
+  for (const scenario of Object.values(scenarios)) {
+    requireContent(
+      scenario.id !== map.id &&
+        name(scenario.name) &&
+        Array.isArray(scenario.sites) &&
+        Array.isArray(scenario.links),
+      "maps/" + scenario.id,
+    );
+    scenarios[scenario.id] = {
+      ...map,
+      ...scenario,
+      sites: [...map.sites, ...scenario.sites],
+      links: [...map.links, ...scenario.links],
+    };
+    validateMap(scenarios[scenario.id], industries);
+  }
+  return {
+    assets,
+    buildings,
+    cargo,
+    city,
+    demand,
+    eras,
+    industries,
+    recipes,
+    vehicles,
+    vehiclesByService,
+    map,
+    scenarios,
+    infrastructure,
+  };
+}
+
+function vehicleClassKey(mode, passenger, cargoClass = "") {
+  return `${mode}/${Boolean(passenger)}/${cargoClass}`;
+}
+
+function validateMap(map, industries) {
   requireContent(id(map?.id) && units(map.capital), "maps/genesis");
   const sites = index(map.sites, "maps/" + map.id + "/sites");
   requireContent(
@@ -203,19 +279,6 @@ export function validateContent(definitions) {
     requireContent(!links.has(key), "maps/" + map.id + "/links/" + key);
     links.add(key);
   }
-  return {
-    assets,
-    buildings,
-    cargo,
-    city,
-    demand,
-    eras,
-    industries,
-    recipes,
-    vehicles,
-    map,
-    infrastructure,
-  };
 }
 
 const content = validateContent({
@@ -228,16 +291,32 @@ const content = validateContent({
   recipes: recipeDefinitions,
   vehicles: vehicleDefinitions,
   map: mapDefinition,
+  scenarios: [industrialDefinition],
   infrastructure: facilities,
 });
 
 export const { cargo, city, demand, industries, recipes, map, infrastructure } =
   content;
-const vehicles = Object.values(content.vehicles);
-export const vehicleFor = (mode, passenger = false) =>
-  vehicles.find(
-    (vehicle) => vehicle.mode === mode && vehicle.passenger === !!passenger,
-  );
+export const scenarios = Object.values(content.scenarios).map(
+  ({ id, name }) => ({ id, name }),
+);
+export const mapFor = (scenario) =>
+  scenario === undefined
+    ? map
+    : typeof scenario === "string"
+      ? content.scenarios[scenario]
+      : undefined;
+export const vehicleFor = (mode, passenger, cargoType) =>
+  content.vehiclesByService[
+    vehicleClassKey(mode, passenger, cargo[cargoType]?.vehicleClass)
+  ];
+export const lineVehicle = (line) =>
+  content.vehicles[line.vehicle] ?? vehicleFor(line.mode, line.passenger);
+export const vehicleRenderer = (line, wagon = false) => {
+  const definition = lineVehicle(line);
+  return content.assets[wagon ? definition.wagonAsset : definition.asset]
+    ?.renderer;
+};
 export const vehicleAvailable = (vehicle, year) =>
   year >= content.eras[vehicle.availableFrom].year;
 export const cargoFor = (type) => industries[type]?.cargo;
