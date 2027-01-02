@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 // Distances run from A to B even when travelling back. Rail consists are
 // push-pull sets: they reverse without flipping the cars at the platform.
 import { center, pitch, cars as carCount } from "./crossings.js";
-import { holdRoad } from "./headway.js";
+import { holdRoad, roadLinesBySite } from "./headway.js";
 import { originOf } from "./cargo.js";
 import { cargo, cargoFor, lineVehicle, vehicleRenderer } from "./content.js";
 import { sidingWait } from "./blocks.js";
@@ -15,20 +15,36 @@ import { itinerary, segment, length } from "./alignment.js";
 
 const paths = new WeakMap();
 function sample(game, line, distance) {
-  if (!paths.has(line)) paths.set(line, itinerary(game, line.path, line.mode));
-  const points = paths.get(line);
-
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1],
-      b = points[i];
-    const length = Math.hypot(b.x - a.x, b.z - a.z);
-    if (distance <= length || i === points.length - 1) {
-      const dx = (b.x - a.x) / length,
-        dz = (b.z - a.z) / length;
-      return { x: a.x + distance * dx, z: a.z + distance * dz, dx, dz };
-    }
-    distance -= length;
+  let track = paths.get(line.path);
+  if (!track) {
+    const points = itinerary(game, line.path, line.mode);
+    let at = 0;
+    track = points.slice(1).map((b, i) => {
+      const a = points[i];
+      const size = Math.hypot(b.x - a.x, b.z - a.z);
+      const start = at;
+      at += size;
+      return {
+        x: a.x,
+        z: a.z,
+        dx: (b.x - a.x) / size,
+        dz: (b.z - a.z) / size,
+        start,
+        end: at,
+      };
+    });
+    paths.set(line.path, track);
   }
+  let low = 0,
+    high = track.length - 1;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (distance <= track[mid].end) high = mid;
+    else low = mid + 1;
+  }
+  const { x, z, dx, dz, start } = track[low];
+  const offset = distance - start;
+  return { x: x + offset * dx, z: z + offset * dz, dx, dz };
 }
 
 // Lengths of the links of a route, which never change under a running line.
@@ -328,8 +344,9 @@ export function createTraffic(scene, game) {
     wheelTravel.set(line, { at, travelled });
     return { travelled, steer: T.MathUtils.clamp(-turn, -0.36, 0.36) };
   }
-  function emitAsset(type, parts, line, at) {
-    const wheel = type === "bus" ? roadWheelState(line) : undefined;
+  function emitAsset(type, parts, line, at, quality) {
+    const wheel =
+      type === "bus" && quality !== "low" ? roadWheelState(line) : undefined;
     for (const part of parts) {
       if (part.name.startsWith("wheel-") && wheel) {
         animated
@@ -357,7 +374,7 @@ export function createTraffic(scene, game) {
     }
     if (type === "engine") emit("engine-couplers", world);
   }
-  return function update(imported = emptyAssets) {
+  return function update(imported = emptyAssets, quality = "high") {
     if (imported !== activeAssets) {
       for (const [key, entry] of fleets) {
         if (!entry.part) continue;
@@ -368,6 +385,13 @@ export function createTraffic(scene, game) {
       activeAssets = imported;
     }
     for (const entry of fleets.values()) entry.used = 0;
+    const queueHeads = new Map();
+    for (const line of game.lines) {
+      if (line.mode !== "road" || !line.wait) continue;
+      const stop = line.returning ? line.b : line.a;
+      queueHeads.set(stop, Math.min(queueHeads.get(stop) ?? Infinity, line.id));
+    }
+    const roadIndex = queueHeads.size ? roadLinesBySite(game.lines) : undefined;
     for (const line of game.lines) {
       const road = line.mode === "road";
       const count = road ? 1 : carCount(line);
@@ -377,14 +401,8 @@ export function createTraffic(scene, game) {
       if (road && line.wait) {
         const stop = line.returning ? line.b : line.a;
         visible =
-          !holdRoad(game, line, line.distance, true) &&
-          !game.lines.some(
-            (other) =>
-              other.mode === "road" &&
-              other.wait &&
-              other.id < line.id &&
-              (other.returning ? other.b : other.a) === stop,
-          );
+          queueHeads.get(stop) === line.id &&
+          !holdRoad(game, line, line.distance, true, roadIndex);
       }
       if (!visible) continue;
       const load = "load/" + cargoFor(game.sites[originOf(line)].type);
@@ -418,7 +436,7 @@ export function createTraffic(scene, game) {
                 ? "wagon"
                 : style;
         const parts = imported.get(visualAssets[type]);
-        if (parts) emitAsset(type, parts, line, at);
+        if (parts) emitAsset(type, parts, line, at, quality);
         else emit(type, world);
         if (
           !line.passenger &&

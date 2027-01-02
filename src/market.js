@@ -43,12 +43,12 @@ export function consume(city) {
   }
 }
 
-export function market(game, dest, type) {
+export function market(game, dest, type, lines = game.lines) {
   const city = game.sites[dest];
   const stock = city.supplies?.[type] ?? 0;
   let inbound = transferInbound(game, dest, type);
-  for (const line of game.lines) {
-    if (line.via) continue;
+  for (const line of lines) {
+    if (line.via || !line.load) continue;
     if (
       line.b === dest &&
       !line.returning &&

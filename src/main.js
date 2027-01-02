@@ -463,7 +463,7 @@ function frame(now) {
   const changed =
     priorLines !== g.lines.length || (g.lines.length && g.tick !== priorTick);
   if (changed || dirty) {
-    traffic(importedModels);
+    traffic(importedModels, v.quality);
     updateSignals();
   }
   const drawStart = performance.now();

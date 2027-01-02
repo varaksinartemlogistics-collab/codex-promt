@@ -25,8 +25,8 @@ export const awaitsPlatform = (line) =>
   line.platform === undefined &&
   !inDepot(line);
 
-const standing = (game, index) =>
-  game.lines.filter(
+const standing = (game, index, lines = game.lines) =>
+  lines.filter(
     (line) =>
       line.mode === "rail" &&
       line.wait &&
@@ -66,13 +66,13 @@ export function platformStatus(game, index) {
 // route goes first, then trains that came earlier keep their claim: an assigned
 // one on its platform, any other on one of those left. A train waiting for a
 // busy platform does not hold up the rest.
-export function takePlatform(game, line) {
+export function takePlatform(game, line, lines = game.lines) {
   if (line.mode !== "rail" || line.platform !== undefined) return true;
   const index = originIndex(line);
   const free = new Set();
   for (let n = 1; n <= platforms(game.sites[index]); n++) free.add(n);
   const ahead = [];
-  for (const other of standing(game, index)) {
+  for (const other of standing(game, index, lines)) {
     if (other === line) continue;
     if (other.platform !== undefined) free.delete(other.platform);
     else if (
@@ -91,7 +91,7 @@ export function takePlatform(game, line) {
   if (number === undefined) {
     // Leave assigned platforms to their routes while another one is free.
     const spare = [...free].find(
-      (n) => !game.lines.some((other) => assignedPlatform(other, index) === n),
+      (n) => !lines.some((other) => assignedPlatform(other, index) === n),
     );
     number = spare ?? [...free][0];
   } else if (!free.has(number)) return false;

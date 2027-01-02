@@ -38,10 +38,31 @@ function offsets(game, line) {
 const travelled = (line, distance) =>
   line.returning ? line.length - distance : distance;
 
+// Rail topology cannot change during a synchronous simulation step.
+export function railStep(game, lines) {
+  const edges = new Map();
+  for (const link of game.links) {
+    if (!link.double) continue;
+    if (!edges.has(link.a)) edges.set(link.a, new Set());
+    if (!edges.has(link.b)) edges.set(link.b, new Set());
+    edges.get(link.a).add(link.b);
+    edges.get(link.b).add(link.a);
+  }
+  return { lines, edges, sections: new WeakMap() };
+}
+
 // The route in the direction of travel, cut at sidings. `start` is measured in
 // that direction in the units of line.distance, `slot` is the siding track the
 // train will stand on at the end of the section.
-export function sections(game, line) {
+export function sections(game, line, rail) {
+  if (!rail) return measureSections(game, line);
+  let routes = rail.sections.get(line);
+  if (!routes) rail.sections.set(line, (routes = []));
+  const direction = Number(line.returning);
+  return (routes[direction] ??= measureSections(game, line, rail));
+}
+
+function measureSections(game, line, rail) {
   const last = line.path.length - 1;
   const way = line.returning ? [...line.path].reverse() : line.path;
   const cuts = [0];
@@ -56,7 +77,11 @@ export function sections(game, line) {
     }
     const path = way.slice(first, end + 1);
     // A section of double track: opposite trains do not obstruct each other.
-    if (doublePath(game, path)) {
+    if (
+      rail
+        ? path.slice(1).every((to, i) => rail.edges.get(path[i])?.has(to))
+        : doublePath(game, path)
+    ) {
       path.double = true;
       // The last section has no siding at its end: followers may share it,
       // kept apart by block sections.
@@ -80,9 +105,9 @@ function current(line, route) {
 }
 
 // The siding a standing train waits at, or undefined.
-export function sidingWait(game, line) {
+export function sidingWait(game, line, rail) {
   if (line.mode !== "rail" || line.wait || line.queuedAt == null) return;
-  const route = sections(game, line);
+  const route = sections(game, line, rail);
   const k = current(line, route);
   const position = travelled(line, line.distance);
   if (k && Math.abs(position - route[k].start) <= epsilon)
@@ -90,9 +115,9 @@ export function sidingWait(game, line) {
 }
 
 // What a train occupies now and what it still has to pass.
-function holding(game, line) {
+function holding(game, line, rail) {
   if (line.mode !== "rail" || line.wait) return;
-  const route = sections(game, line);
+  const route = sections(game, line, rail);
   const k = current(line, route);
   if (line.queuedAt != null) {
     // At a terminal it holds nothing, at a siding only the siding track.
@@ -117,8 +142,8 @@ function holding(game, line) {
   };
 }
 
-function wanted(game, line) {
-  const route = sections(game, line);
+function wanted(game, line, rail) {
+  const route = sections(game, line, rail);
   // A queued train stands at the start of the section it asks for.
   const k = current(line, route);
   return { section: route[k], rest: route.slice(k + 1) };
@@ -206,8 +231,8 @@ const blockOf = (line, at) => Math.floor(at / (blockLength * scale(line)));
 
 // Where a train in the middle of its section is, counted from the section's
 // start. The train is taken to fill the distance behind that point.
-function place(game, line) {
-  const route = sections(game, line);
+function place(game, line, rail) {
+  const route = sections(game, line, rail);
   const section = route[current(line, route)];
   return { section, at: travelled(line, line.distance) - section.start };
 }
@@ -215,19 +240,20 @@ function place(game, line) {
 // The train ahead that keeps this one out of the block it is about to enter,
 // or undefined. A train may enter a block only when the tail of the train
 // ahead has left it. `head` is counted from the start of `section`.
-function blockedBy(game, line, section, head, standing) {
+function blockedBy(game, line, section, head, standing, rail) {
   if (!section.autoblock) return;
   const block = blockOf(line, head);
-  const own = standing ? 0 : place(game, line).at;
-  for (const other of game.lines) {
+  const own = standing ? 0 : place(game, line, rail).at;
+  for (const other of rail?.lines ?? game.lines) {
     if (
       other === line ||
       other.mode !== "rail" ||
       other.wait ||
+      (other.selling && !game.lines.includes(other)) ||
       other.queuedAt != null
     )
       continue;
-    const { section: there, at } = place(game, other);
+    const { section: there, at } = place(game, other, rail);
     if (!follows(there.path, section.path)) continue;
     if (standing ? at < own : at <= own) continue;
     if (block >= blockOf(other, at - trainLength(other))) return other;
@@ -290,6 +316,7 @@ export function liftConflict(game, link) {
 // after another. Terminals hold any number of trains, so a finished train
 // frees everything it had. This is what rules out deadlocks.
 function safe(game, trains) {
+  if (trains.every(({ rest }) => !rest.length)) return true;
   const left = [...trains];
   while (left.length) {
     const i = left.findIndex((train) =>
@@ -305,11 +332,12 @@ function safe(game, trains) {
   return true;
 }
 
-function others(game, line) {
+function others(game, line, rail) {
   const list = [];
-  for (const other of game.lines) {
-    if (other === line) continue;
-    const state = holding(game, other);
+  for (const other of rail?.lines ?? game.lines) {
+    if (other === line || (other.selling && !game.lines.includes(other)))
+      continue;
+    const state = holding(game, other, rail);
     if (state) list.push(state);
   }
   return list;
@@ -334,13 +362,13 @@ function interferes(game, first, second) {
 }
 
 // A train queued at a terminal holds nothing.
-const atTerminal = (game, line) =>
-  !!line.wait || sidingWait(game, line) === undefined;
+const atTerminal = (game, line, rail) =>
+  !!line.wait || sidingWait(game, line, rail) === undefined;
 
 // Does an older queued train keep its turn? Only while nothing but trains
 // already moving stand in its way: those always get out of it by themselves.
-function claims(game, line, want) {
-  const holders = others(game, line);
+function claims(game, line, want, rail) {
+  const holders = others(game, line, rail);
   const blockers = holders.filter((h) => obstructs(game, h, want.section));
   if (blockers.length) return blockers.every((h) => !h.held);
   return grant(game, holders, want);
@@ -355,23 +383,23 @@ function claims(game, line, want) {
 //   banker's check alone guarantees that somebody on the line can move;
 // - between two terminals the order is strict, since neither holds anything
 //   another train could be waiting for, and nobody starves at the platform.
-export function requestTrack(game, line) {
+export function requestTrack(game, line, rail) {
   line.queuedAt ??= game.tick;
-  const want = wanted(game, line);
-  const holders = others(game, line);
+  const want = wanted(game, line, rail);
+  const holders = others(game, line, rail);
   if (holders.some((h) => obstructs(game, h, want.section))) return false;
-  if (blockedBy(game, line, want.section, 0, true)) return false;
+  if (blockedBy(game, line, want.section, 0, true, rail)) return false;
   if (!grant(game, holders, want)) return false;
-  const starting = atTerminal(game, line);
-  for (const other of game.lines) {
+  const starting = atTerminal(game, line, rail);
+  for (const other of rail?.lines ?? game.lines) {
     if (other === line || other.mode !== "rail" || other.queuedAt == null)
       continue;
     if (!goesFirst(game, other, line, other.queuedAt, line.queuedAt)) continue;
     // Outside the station it claims nothing until it gets a platform.
     if (awaitsPlatform(other)) continue;
-    const waiting = atTerminal(game, other);
+    const waiting = atTerminal(game, other, rail);
     if (waiting && !starting) continue;
-    const claim = wanted(game, other);
+    const claim = wanted(game, other, rail);
     // Between two terminals the one waiting too long goes first, as long as
     // the newer train would use any of its way.
     if (
@@ -387,18 +415,18 @@ export function requestTrack(game, line) {
     const rival =
       overlap(game, claim.section.path, want.section.path) ||
       (!!want.section.slot && claim.section.slot === want.section.slot);
-    if (rival && (waiting || claims(game, other, claim))) return false;
+    if (rival && (waiting || claims(game, other, claim, rail))) return false;
   }
   delete line.queuedAt;
   return true;
 }
 
 // Called before a train advances. False leaves it standing at a siding.
-export function passSidings(game, line, next) {
-  if (line.queuedAt != null) return requestTrack(game, line);
+export function passSidings(game, line, next, rail) {
+  if (line.queuedAt != null) return requestTrack(game, line, rail);
   const from = travelled(line, line.distance),
     to = travelled(line, next);
-  const route = sections(game, line);
+  const route = sections(game, line, rail);
   const boundary = route.find(
     ({ start }) => start > from + epsilon && start <= to + epsilon,
   );
@@ -406,8 +434,8 @@ export function passSidings(game, line, next) {
     // On a block section the train stops short of a block still taken ahead.
     const section = route[current(line, route)];
     if (!section.autoblock) return true;
-    return !blockedBy(game, line, section, to - section.start, false);
+    return !blockedBy(game, line, section, to - section.start, false, rail);
   }
   line.distance = travelled(line, boundary.start);
-  return requestTrack(game, line);
+  return requestTrack(game, line, rail);
 }

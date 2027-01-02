@@ -54,6 +54,7 @@ import {
   liftConflict,
   passSidings,
   requestTrack,
+  railStep,
   sidingWait,
 } from "./blocks.js";
 import {
@@ -606,16 +607,34 @@ export function demolish(game, link) {
     }
 }
 
-// Vehicles keep their assigned path. Iterate actual neighbours, preserving the
-// site-index tie break when two paths have the same weight.
-export function route(game, a, b, mode) {
-  endpoints(game, a, b, mode);
+// Cache weights for both directions: summing samples in reverse can round differently.
+const routeGraphs = new WeakMap();
+function routeGraph(game, mode) {
+  let graphs = routeGraphs.get(game);
+  if (!graphs) routeGraphs.set(game, (graphs = {}));
+  const cached = graphs[mode];
+  if (
+    cached?.sites === game.sites &&
+    cached.neighbours.length === game.sites.length &&
+    cached.links.length === game.links.length &&
+    cached.links.every((link, i) => link === game.links[i])
+  )
+    return cached.neighbours;
   const neighbours = game.sites.map(() => []);
   for (const link of game.links) {
     if (link.mode !== mode) continue;
-    neighbours[link.a].push(link.b);
-    neighbours[link.b].push(link.a);
+    const points = alignment(game, link);
+    neighbours[link.a].push({ to: link.b, weight: distance(points) });
+    neighbours[link.b].push({ to: link.a, weight: distance(points.reverse()) });
   }
+  graphs[mode] = { sites: game.sites, links: [...game.links], neighbours };
+  return neighbours;
+}
+
+// Vehicles keep their assigned path. Equal costs keep the site-index tie break.
+export function route(game, a, b, mode) {
+  endpoints(game, a, b, mode);
+  const neighbours = routeGraph(game, mode);
   const pending = new Set(game.sites.keys());
   const distances = game.sites.map(() => Infinity),
     previous = [];
@@ -631,9 +650,9 @@ export function route(game, a, b, mode) {
       return path;
     }
     pending.delete(next);
-    for (const i of neighbours[next]) {
+    for (const { to: i, weight } of neighbours[next]) {
       if (!pending.has(i)) continue;
-      const d = distances[next] + distance(segment(game, next, i, mode));
+      const d = distances[next] + weight;
       if (d < distances[i]) {
         distances[i] = d;
         previous[i] = next;
@@ -839,8 +858,8 @@ export const resale = (line) =>
   price(line.mode, line.passenger, line.vehicle) * 0.6 +
   wagonResale(orderedWagons(line) - baseWagons);
 
-function reserved(game, dest, type) {
-  return game.lines.reduce(
+function reserved(game, dest, type, lines = game.lines) {
+  return lines.reduce(
     (sum, line) =>
       sum +
       (!line.via &&
@@ -895,7 +914,7 @@ export function roundTripCost(line) {
   return legCost(line) + legCost({ ...line, returning: true, load: 0 });
 }
 
-function depart(game, line, road) {
+function depart(game, line, road, rail, direct) {
   const origin = game.sites[originIndex(line)];
   const dest = line.returning ? line.a : line.b;
   const carries = line.passenger || !line.returning;
@@ -912,12 +931,14 @@ function depart(game, line, road) {
     load = Math.min(line.capacity, readyUnits(game, line.a, from, to));
   } else if (carries) {
     const target = destinationOf(line);
-    if (receiver.type === "city") order = market(game, target, type).open;
+    const inbound = direct.get(target) ?? [];
+    if (receiver.type === "city")
+      order = market(game, target, type, inbound).open;
     const space =
       order ??
       inputLimit(receiver, recipes[receiver.type].inputs[type]) -
         storedInput(receiver, type) -
-        reserved(game, target, type);
+        reserved(game, target, type, inbound);
     load = Math.min(line.capacity, origin.stock, space);
     if (isFeeder(line))
       load = Math.min(
@@ -959,7 +980,7 @@ function depart(game, line, road) {
     line.wait = 1;
     return;
   }
-  if (line.mode === "rail" && !requestTrack(game, line)) {
+  if (line.mode === "rail" && !requestTrack(game, line, rail)) {
     line.wait = 1;
     return;
   }
@@ -1079,16 +1100,35 @@ export function step(game) {
         crossing: crossingCheck(game),
       }
     : undefined;
+  const direct = new Map(),
+    platformsBySite = new Map();
+  const trains = [];
+  function add(index, site, line) {
+    const list = index.get(site);
+    if (list) list.push(line);
+    else index.set(site, [line]);
+  }
+  for (const line of game.lines) {
+    if (!line.via && !line.passenger) add(direct, line.b, line);
+    if (line.mode !== "rail") continue;
+    trains.push(line);
+    add(platformsBySite, line.a, line);
+    add(platformsBySite, line.b, line);
+  }
+  const rail = trains.length ? railStep(game, trains) : undefined;
   for (const line of [...game.lines]) {
     if (line.wait) {
       if (shunt(game, line)) continue;
-      if (takePlatform(game, line) && --line.wait === 0)
-        depart(game, line, road);
+      if (
+        takePlatform(game, line, platformsBySite.get(originIndex(line))) &&
+        --line.wait === 0
+      )
+        depart(game, line, road, rail, direct);
       continue;
     }
     const next = nextDistance(line);
     if (roadDelay(game, line, next, road)) continue;
-    if (line.mode === "rail" && !passSidings(game, line, next)) continue;
+    if (line.mode === "rail" && !passSidings(game, line, next, rail)) continue;
     line.distance = next;
     if (line.distance === (line.returning ? 0 : line.length))
       arrive(game, line);
