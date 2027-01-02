@@ -8,6 +8,7 @@ import {
   insertJunction,
   insertSiding,
   newGame,
+  previewRebuild,
   rebuild,
   removeSecondTrack,
   step,
@@ -19,19 +20,28 @@ import { liftConflict, sections } from "../src/blocks.js";
 import { doubleTrackCost } from "../src/double-track.js";
 import { doubleProblem, secondTrackConflict } from "../src/double-track.js";
 import { alignment } from "../src/alignment.js";
+import { inspectPlan } from "../src/planning.js";
 import { secondTracks } from "../src/double-visual.js";
 import { report } from "../src/finance.js";
 import { encode, decode } from "../src/storage.js";
 
 // Берёзов – two nodes – Северск on a new railway. `double` is the number of
 // links (from Берёзов) that get a second track.
-function line({ double = 0, sidings = 0 } = {}) {
+function line({ double = 0, sidings = 0, long = false } = {}) {
   const g = newGame(1950);
   g.balance = 100_000_000;
   g.ledger[0].amount = 5_000_000;
   g.ledger.push({ tick: 0, label: "Тестовый взнос", amount: 95_000_000 });
-  const near = addJunction(g, "rail", { x: 7, z: -3 });
-  const far = addJunction(g, "rail", { x: 6, z: -13 });
+  const near = addJunction(
+    g,
+    "rail",
+    long ? { x: -25, z: 10 } : { x: 7, z: -3 },
+  );
+  const far = addJunction(
+    g,
+    "rail",
+    long ? { x: -30, z: -25 } : { x: 6, z: -13 },
+  );
   build(g, 0, near, "rail", 0);
   build(g, near, far, "rail", 0);
   build(g, far, 6, "rail", 0);
@@ -286,6 +296,26 @@ test("a second track is not lifted under two trains that would meet", () => {
   assert.ok(g.lines.reduce((n, l) => n + l.trips, 0) > trips);
 });
 
+test("autoblock followers block lifting only links in their shared section", () => {
+  const { g, links } = line({ double: 3, long: true });
+  const unused = g.links.find(
+    (l) => l.mode === "rail" && l.a === 1 && l.b === 6,
+  );
+  buildSecondTrack(g, unused);
+  for (let i = 0; i < 6; i++) buy(g, 0, 6, "rail");
+  let conflict;
+  for (let i = 0; i < 1000 && !conflict; i++) {
+    run(g, 1);
+    conflict = liftConflict(g, links[1]);
+  }
+  assert.ok(conflict, "followers share the same double section");
+  assert.equal(conflict[0].returning, conflict[1].returning);
+  assert.throws(() => removeSecondTrack(g, links[1]), /сходятся на участке/);
+  assert.equal(liftConflict(g, unused), undefined);
+  assert.equal(removeSecondTrack(g, unused).double, undefined);
+  validate(g);
+});
+
 test("lifting a second track that is not there is refused", () => {
   const { g, links } = line({ double: 1 });
   const road = g.links.find((l) => l.mode === "road");
@@ -380,6 +410,61 @@ test("a second track is checked for room beside the link", () => {
       "Второй путь накладывается на рельсы",
     );
   }
+});
+
+test("construction and rebuilding preserve space for a second track", () => {
+  const { g, link } = direct();
+  const { side } = beside(g, link);
+  buildSecondTrack(g, link);
+  assert.throws(
+    () => addJunction(g, "rail", side(0.5, 2.5)),
+    /Слишком близко ко второму пути/,
+  );
+  addJunction(g, "rail", side(0.5, 5.2));
+
+  const before = structuredClone(g);
+  assert.throws(
+    () => previewRebuild(g, link, -0.06),
+    /Второй путь проходит через объект/,
+  );
+  assert.throws(
+    () => rebuild(g, link, -0.06),
+    /Второй путь проходит через объект/,
+  );
+  assert.deepEqual(g, before);
+  assert.equal(rebuild(g, link, -0.02).double, true);
+
+  const sites = [
+    [0, -26],
+    [0, 26],
+    [5, -18],
+    [5, 18],
+  ].map(([x, z]) => ({
+    x,
+    z,
+    type: "junction",
+    mode: "rail",
+  }));
+  const track = { a: 0, b: 1, mode: "rail" };
+  const parallel = { a: 2, b: 3, mode: "rail", bend: 0.06 };
+  assert.equal(inspectPlan({ sites, links: [track] }, parallel), null);
+  assert.equal(
+    inspectPlan({ sites, links: [{ ...track, double: true }] }, parallel),
+    "Трасса накладывается на второй путь",
+  );
+});
+
+test("older saves keep loading when a junction is beside an existing second track", () => {
+  const { g, link } = direct();
+  const { side } = beside(g, link);
+  const node = addJunction(g, "rail", side(0.5, 2.5));
+  // The earlier node-placement rule could produce this same game state by
+  // placing the node after the second track was built.
+  link.double = true;
+  assert.match(secondTrackConflict(g, link), /проходит через объект/);
+  const loaded = decode(encode(g));
+  assert.deepEqual(loaded, g);
+  assert.deepEqual(loaded.sites[node], g.sites[node]);
 });
 
 // Points beside the line of a direct link: `t` along it from Берёзов to

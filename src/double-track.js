@@ -2,8 +2,10 @@
 // `double: true` on the link. Trains of opposite directions then use separate
 // tracks of a fully double section (see blocks.js); trains of one direction
 // still share one block.
-import { alignment } from "./alignment.js";
+import { secondTrackGauge as gauge, secondTrackPath } from "./alignment.js";
 import { pathConflict } from "./planning.js";
+
+export { gauge, secondTrackPath };
 
 // Game value, not from the design document.
 export const doubleTrackCost = 400_000;
@@ -41,21 +43,6 @@ export function doubleProblem(game, link) {
   return secondTrackConflict(game, link) ?? undefined;
 }
 
-// The drawn second track: the link's own course moved `gauge` to the left of
-// the direction A → B, with the turn taken from the neighbouring points (the
-// same side as the drawing in src/double-visual.js).
-export function secondTrackPath(game, link) {
-  const points = alignment(game, link);
-  return points.map((p, i) => {
-    const prev = points[Math.max(0, i - 1)],
-      next = points[Math.min(points.length - 1, i + 1)];
-    const dx = next.x - prev.x,
-      dz = next.z - prev.z,
-      size = Math.hypot(dx, dz) || 1;
-    return { x: p.x + (gauge * dz) / size, z: p.z - (gauge * dx) / size };
-  });
-}
-
 // Does the shifted course fit: no building and no other link on its way?
 export function secondTrackConflict(game, link) {
   return pathConflict(
@@ -81,8 +68,7 @@ export function singleProblem(game, link) {
 // direction, used by trains from B to A. `s` is the distance from the start of
 // the route in the direction of the route's own path; `point` carries the unit
 // direction dx, dz of that path.
-export const gauge = 1.9,
-  taper = 2;
+export const taper = 2;
 export function doubleShift(game, line, s, point, lengths) {
   if (line.mode !== "rail") return point;
   let from = 0;

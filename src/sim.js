@@ -53,6 +53,7 @@ import {
 import {
   doubleProblem,
   doubleTrackCost,
+  secondTrackConflict,
   singleProblem,
   validDouble,
 } from "./double-track.js";
@@ -537,7 +538,14 @@ function editableLinkIndex(game, link) {
 export function previewRebuild(game, link, bend) {
   const index = editableLinkIndex(game, link);
   const links = game.links.filter((_, i) => i !== index);
-  return plan({ ...game, links }, link.a, link.b, link.mode, bend);
+  const remaining = { ...game, links };
+  const proposal = plan(remaining, link.a, link.b, link.mode, bend);
+  if (link.double) {
+    const conflict = secondTrackConflict(remaining, proposal.link);
+    requireState(!conflict, conflict);
+    proposal.link.double = true;
+  }
+  return proposal;
 }
 
 export function rebuild(game, link, bend) {
@@ -548,7 +556,6 @@ export function rebuild(game, link, bend) {
     "Измените изгиб участка",
   );
   requireState(game.balance >= cost, "Недостаточно средств на перестройку");
-  if (link.double) replacement.double = true;
   game.links[game.links.indexOf(link)] = replacement;
   book(game, "Перестройка участка", -cost);
   return replacement;

@@ -29,6 +29,25 @@ export function length(points) {
     );
   return d;
 }
+
+export const secondTrackGauge = 1.9;
+
+// Offset to the left of A → B, using neighbouring points for the tangent.
+export function secondTrackPath(game, link) {
+  const points = alignment(game, link);
+  return points.map((point, index) => {
+    const previous = points[Math.max(0, index - 1)];
+    const next = points[Math.min(points.length - 1, index + 1)];
+    const dx = next.x - previous.x;
+    const dz = next.z - previous.z;
+    const size = Math.hypot(dx, dz) || 1;
+    return {
+      x: point.x + (secondTrackGauge * dz) / size,
+      z: point.z - (secondTrackGauge * dx) / size,
+    };
+  });
+}
+
 export function segment(game, a, b, mode) {
   const link = game.links.find(
     (l) =>
