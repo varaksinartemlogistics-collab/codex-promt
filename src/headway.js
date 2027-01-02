@@ -69,31 +69,50 @@ function ahead(gap, line, other) {
   return gap > epsilon || (Math.abs(gap) <= epsilon && other.id < line.id);
 }
 
-// A possible conflict shares one of the vehicle's current lane endpoints.
-// Index route membership at the start of each step. The lists still reference
-// live vehicles, so a change of position, direction or wait is observed.
-export function roadLinesBySite(lines) {
-  const index = new Map();
-  for (const line of lines) {
-    if (line.mode !== "road") continue;
-    for (const site of line.path) {
-      const members = index.get(site);
-      if (members) members.push(line);
-      else index.set(site, [line]);
-    }
-  }
-  return index;
-}
+// One step only. A vehicle in mid-link only follows its own directed lane.
+// Near a merge we also need the incoming and outgoing traffic at the node.
+// Update the index immediately, so later vehicles see departures and turns.
+export function roadTraffic(game) {
+  const lanes = new Map(),
+    nodes = [],
+    active = new Map();
+  const key = ({ from, to }) => from * game.sites.length + to;
 
-function* candidates(game, index, lane, midLink) {
-  if (!index) {
-    yield* game.lines;
-    return;
+  function update(line) {
+    const last = active.get(line);
+    const current =
+      line.wait || (line.selling && !game.lines.includes(line))
+        ? undefined
+        : leg(game, line, progress(line, line.distance));
+    if (last === current) return;
+    if (last) {
+      lanes.get(key(last)).delete(line);
+      nodes[last.from].delete(line);
+      nodes[last.to].delete(line);
+    }
+    if (!current) {
+      active.delete(line);
+      return;
+    }
+    active.set(line, current);
+    const id = key(current);
+    if (!lanes.has(id)) lanes.set(id, new Set());
+    lanes.get(id).add(line);
+    (nodes[current.from] ??= new Set()).add(line);
+    (nodes[current.to] ??= new Set()).add(line);
   }
-  yield* index.get(lane.from) ?? [];
-  if (midLink) return;
-  for (const line of index.get(lane.to) ?? [])
-    if (!line.path.includes(lane.from)) yield line;
+
+  for (const line of game.lines)
+    if (line.mode === "road" && !line.wait) update(line);
+
+  function candidates(lane, departing, nearEnd) {
+    if (!departing)
+      return (nearEnd ? nodes[lane.to] : lanes.get(key(lane))) ?? [];
+    const exit = nodes[lane.from] ?? [];
+    // A very short first leg can put both nodes within reach at dispatch.
+    return nearEnd ? [...exit, ...(nodes[lane.to] ?? [])] : exit;
+  }
+  return { update, candidates, active };
 }
 
 export function holdRoad(
@@ -107,10 +126,13 @@ export function holdRoad(
   if (line.mode !== "road" || game.lines.length < 2) return false;
   const current = progress(line, line.distance);
   const next = progress(line, proposedDistance);
-  const lane = leg(game, line, current);
+  const lane = index?.active.get(line) ?? leg(game, line, current);
   const toJunction = lane.end - next;
   const midLink = !departing && toJunction >= separation;
-  for (const other of candidates(game, index, lane, midLink && !departing)) {
+  const nearby = index
+    ? index.candidates(lane, departing, toJunction < separation)
+    : game.lines;
+  for (const other of nearby) {
     if (
       other === line ||
       other.mode !== "road" ||
@@ -128,7 +150,7 @@ export function holdRoad(
     )
       continue;
     const position = progress(other, other.distance);
-    const target = leg(game, other, position);
+    const target = index?.active.get(other) ?? leg(game, other, position);
     if (lane.from === target.to && lane.to === target.from) continue; // opposing lanes
     if (lane.from === target.from) {
       const along = position - target.start;

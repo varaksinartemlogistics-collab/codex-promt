@@ -91,7 +91,7 @@ export function takePlatform(game, line, lines = game.lines) {
   if (number === undefined) {
     // Leave assigned platforms to their routes while another one is free.
     const spare = [...free].find(
-      (n) => !lines.some((other) => assignedPlatform(other, index) === n),
+      (n) => !game.lines.some((other) => assignedPlatform(other, index) === n),
     );
     number = spare ?? [...free][0];
   } else if (!free.has(number)) return false;

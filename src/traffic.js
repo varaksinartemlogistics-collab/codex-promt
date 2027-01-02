@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 // Distances run from A to B even when travelling back. Rail consists are
 // push-pull sets: they reverse without flipping the cars at the platform.
 import { center, pitch, cars as carCount } from "./crossings.js";
-import { holdRoad, roadLinesBySite } from "./headway.js";
+import { holdRoad, roadTraffic } from "./headway.js";
 import { originOf } from "./cargo.js";
 import { cargo, cargoFor, lineVehicle, vehicleRenderer } from "./content.js";
 import { sidingWait } from "./blocks.js";
@@ -391,7 +391,7 @@ export function createTraffic(scene, game) {
       const stop = line.returning ? line.b : line.a;
       queueHeads.set(stop, Math.min(queueHeads.get(stop) ?? Infinity, line.id));
     }
-    const roadIndex = queueHeads.size ? roadLinesBySite(game.lines) : undefined;
+    const roadIndex = queueHeads.size ? roadTraffic(game) : undefined;
     for (const line of game.lines) {
       const road = line.mode === "road";
       const count = road ? 1 : carCount(line);

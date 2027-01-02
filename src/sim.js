@@ -76,7 +76,7 @@ import {
 } from "./cargo.js";
 import { blocked, crossingCheck } from "./crossings.js";
 import { roadSignalCheck, roadSignals, signalBlocked } from "./road-signals.js";
-import { holdRoad, roadLinesBySite } from "./headway.js";
+import { holdRoad, roadTraffic } from "./headway.js";
 import {
   dwell,
   held,
@@ -1095,7 +1095,7 @@ export function step(game) {
   produce(game);
   const road = game.lines.some((line) => line.mode === "road")
     ? {
-        lines: roadLinesBySite(game.lines),
+        lines: roadTraffic(game),
         signal: roadSignalCheck(game),
         crossing: crossingCheck(game),
       }
@@ -1124,6 +1124,7 @@ export function step(game) {
         --line.wait === 0
       )
         depart(game, line, road, rail, direct);
+      if (line.mode === "road" && !line.wait) road.lines.update(line);
       continue;
     }
     const next = nextDistance(line);
@@ -1132,6 +1133,7 @@ export function step(game) {
     line.distance = next;
     if (line.distance === (line.returning ? 0 : line.length))
       arrive(game, line);
+    if (line.mode === "road") road.lines.update(line);
   }
 }
 

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   roadSignals,
+  roadSignalCheck,
   signalBlocked,
   greenApproach,
   greenTicks,
@@ -9,9 +10,9 @@ import {
   stopMargin,
   yieldTicks,
 } from "../src/road-signals.js";
-import { center, distanceAt } from "../src/crossings.js";
+import { center, distanceAt, crossingCheck } from "../src/crossings.js";
 import { itinerary, length } from "../src/alignment.js";
-import { holdRoad } from "../src/headway.js";
+import { holdRoad, roadTraffic } from "../src/headway.js";
 import { roadDelay } from "../src/sim.js";
 
 function setup() {
@@ -241,4 +242,34 @@ test("integrated step and validated save/load preserve junction phases and compl
   }
   assert.deepEqual(restored, g);
   assert.ok(g.lines.every((line) => line.trips > 0));
+});
+
+test("indexed and full-scan traffic agree over multiple light cycles at a geometric crossing", () => {
+  const g = setup();
+  for (const path of [
+    [0, 1],
+    [2, 3],
+  ]) {
+    for (const at of [46, 41, 36]) place(add(g, path), at);
+  }
+  const reference = structuredClone(g);
+  for (let tick = 0; tick < slot * 4; tick++) {
+    for (const game of [reference, g]) {
+      game.tick++;
+      const road = game === g && {
+        lines: roadTraffic(game),
+        signal: roadSignalCheck(game),
+        crossing: crossingCheck(game),
+      };
+      for (const line of game.lines) {
+        const next = Math.min(line.length, line.distance + 0.35);
+        if (!roadDelay(game, line, next, road || undefined)) {
+          line.distance = next;
+          if (road) road.lines.update(line);
+        }
+      }
+    }
+    assert.deepEqual(g.lines, reference.lines);
+  }
+  assert.ok(g.lines.every((line) => line.distance > 55));
 });

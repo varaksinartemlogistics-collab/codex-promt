@@ -6,6 +6,7 @@ import {
   build,
   buy,
   newGame,
+  sell,
   setLoadingLimit,
   setPlatform,
   step,
@@ -15,6 +16,7 @@ import { decode, encode } from "../src/storage.js";
 import { platformCost, platformStatus } from "../src/platforms.js";
 import { terminalStatus } from "../src/terminals.js";
 import { timetable } from "../src/schedule.js";
+import { lineVehicle } from "../src/content.js";
 
 function hub() {
   const g = newGame(1950);
@@ -195,4 +197,22 @@ test("a platform that does not exist is refused and never loaded", () => {
     a.berths = berths;
     assert.throws(() => validate(g), /платформ/);
   }
+});
+
+test("sale on arrival releases the platform assignment within the same step", () => {
+  const g = newGame(1950);
+  build(g, 0, 3, "rail");
+  build(g, 0, 6, "rail");
+  addPlatform(g, 0);
+  const a = buy(g, 3, 0, "rail");
+  setPlatform(g, a.id, 0, 1);
+  run(g, 10);
+  assert.ok(a.load);
+  sell(g, a.id);
+  run(g, Math.ceil(a.length / lineVehicle(a).speed) - 1);
+  const b = buy(g, 0, 6, "rail");
+  step(g);
+  assert.equal(g.lines.includes(a), false);
+  assert.equal(b.platform, 1);
+  validate(g);
 });

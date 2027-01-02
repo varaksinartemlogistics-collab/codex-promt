@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { cpuUsage } from "node:process";
+import { playableFleet } from "./playable-fleet.js";
 import { clock } from "../src/clock.js";
 import { buy, newGame, step } from "../src/sim.js";
 import { decode } from "../src/storage.js";
@@ -99,14 +100,23 @@ function run(speed, seconds, file) {
     advance(1 / 60, speed);
     frameTimes.push(performance.now() - frameStart);
   }
+  const wallMs = performance.now() - start;
+  const cpuMs = cpuRun(cpu);
   assert.equal(g.tick - startTick, seconds * speed * 10);
+  const thousandMovingSteps = moving.filter((n) => n >= 1000).length;
+  if (playable)
+    assert.equal(
+      thousandMovingSteps,
+      stepTimes.length,
+      "Fewer than 1000 moving vehicles in a playable XL step",
+    );
   if (!file)
     assert.ok(
       longest >= 100,
       "Expected 100 consecutive steps with motion of every vehicle",
     );
   return {
-    scenario: file ? "xl-save" : "separate-corridors",
+    scenario: playable ? "xl-buses" : file ? "xl-save" : "separate-corridors",
     vehicles: total,
     speed,
     seconds,
@@ -114,8 +124,9 @@ function run(speed, seconds, file) {
     stepMeanMs: stepTimes.reduce((sum, t) => sum + t, 0) / stepTimes.length,
     stepP95Ms: percentile(stepTimes, 0.95),
     frameP95Ms: percentile(frameTimes, 0.95),
-    wallMs: performance.now() - start,
-    cpuMs: cpuRun(cpu),
+    wallMs,
+    cpuMs,
+    thousandMovingSteps,
     movingMin: moving.reduce((a, b) => Math.min(a, b), total),
     movingMedian: percentile(moving, 0.5),
     movingPeak: moving.reduce((a, b) => Math.max(a, b), 0),
@@ -125,8 +136,10 @@ function run(speed, seconds, file) {
   };
 }
 
-const [, , time = "120", file] = process.argv;
+const [, , time = "120", source] = process.argv;
 const seconds = Number(time);
 assert.ok(Number.isSafeInteger(seconds) && seconds >= 10);
+const playable = source === "--playable";
+const file = playable ? playableFleet() : source;
 for (const speed of [1, 2, 4, 8])
   console.log(JSON.stringify(run(speed, seconds, file)));

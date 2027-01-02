@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { holdRoad } from "../src/headway.js";
+import { holdRoad, roadTraffic } from "../src/headway.js";
 import { itinerary, length } from "../src/alignment.js";
 import { center } from "../src/crossings.js";
 
@@ -132,5 +132,52 @@ test("oncoming vehicles through a node keep their lanes and never wait for each 
     place(west, 30 - gap);
     assert.equal(holdRoad(g, east, east.distance + 0.35), false);
     assert.equal(holdRoad(g, west, west.distance + 0.35), false);
+  }
+});
+
+test("live lane index agrees with the full scan through a merge, turn, sale and dispatch", () => {
+  for (const returning of [false, true]) {
+    const g = setup();
+    const through = add(g, returning ? [2, 1, 0] : [0, 1, 2], returning);
+    const merging = add(g, [3, 1, 2]);
+    const direct = add(g, [1, 2]);
+    const incoming = add(g, [0, 1]);
+    const exit = add(g, [1, 2]);
+    const arc = length(itinerary(g, [0, 1], "road"));
+    place(through, arc - 0.1);
+    place(merging, 19.8);
+    place(direct, 3.2);
+    place(incoming, arc - 3);
+    exit.wait = 1;
+    const index = roadTraffic(g);
+    const compare = () => {
+      for (const line of g.lines) {
+        const delta = line.wait ? 0 : line.returning ? -0.35 : 0.35;
+        const args = [g, line, line.distance + delta, !!line.wait];
+        assert.equal(holdRoad(...args, index), holdRoad(...args));
+      }
+    };
+    compare();
+    place(through, arc + 0.2);
+    index.update(through);
+    compare();
+    place(through, arc + 0.9);
+    index.update(through);
+    assert.ok(holdRoad(g, through, through.distance, false, index));
+    direct.selling = true;
+    g.lines.splice(g.lines.indexOf(direct), 1);
+    index.update(direct);
+    assert.equal(holdRoad(g, through, through.distance, false, index), false);
+    compare();
+    through.wait = 10;
+    index.update(through);
+    merging.wait = 10;
+    index.update(merging);
+    exit.wait = 0;
+    index.update(exit);
+    place(incoming, arc - 1);
+    index.update(incoming);
+    compare();
+    assert.ok(holdRoad(g, incoming, incoming.distance, false, index));
   }
 });
