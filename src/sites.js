@@ -82,6 +82,8 @@ function pack(site, segments, lots, batches, assetBatches, radius) {
     const c = bounds.getCenter(new THREE.Vector3());
     const half = bounds.getSize(new THREE.Vector3()).multiplyScalar(0.5);
     const rock = priority === ROCK;
+    const district = priority === OUTSKIRT || priority === DISTRICT;
+    const lotRadius = district ? radius : Math.min(radius, 6.56);
     const scales = rock
       ? [1]
       : priority === LANDMARK
@@ -96,11 +98,9 @@ function pack(site, segments, lots, batches, assetBatches, radius) {
           z = c.z + offset.z;
         const rx = Math.abs(x - site.x),
           rz = Math.abs(z - site.z);
-        if (!rock && (rx + w) ** 2 + (rz + d) ** 2 > radius ** 2) continue;
+        if (!rock && (rx + w) ** 2 + (rz + d) ** 2 > lotRadius ** 2) continue;
         if (town && (rx < w + 0.82 || rz < d + 0.82)) continue;
-        if (priority >= OUTSKIRT && priority <= DISTRICT) {
-          if (offset.cost > 0) break;
-        }
+        if (district && offset.cost > 0) break;
         if (obstructs(segments, x, z, w, d)) continue;
         if (
           occupied.some(
