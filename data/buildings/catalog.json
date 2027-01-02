@@ -1,0 +1,42 @@
+[
+  {
+    "id": "town",
+    "asset": "town"
+  },
+  {
+    "id": "quarry",
+    "asset": "quarry"
+  },
+  {
+    "id": "factory",
+    "asset": "factory"
+  },
+  {
+    "id": "farm",
+    "asset": "farm"
+  },
+  {
+    "id": "mill",
+    "asset": "mill"
+  },
+  {
+    "id": "forest",
+    "asset": "forest"
+  },
+  {
+    "id": "sawmill",
+    "asset": "sawmill"
+  },
+  {
+    "id": "coal-mine",
+    "asset": "coal-mine"
+  },
+  {
+    "id": "steelworks",
+    "asset": "steelworks"
+  },
+  {
+    "id": "machine-works",
+    "asset": "machine-works"
+  }
+]

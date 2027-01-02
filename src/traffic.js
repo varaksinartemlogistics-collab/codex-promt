@@ -7,6 +7,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { center, pitch, cars as carCount } from "./crossings.js";
 import { holdRoad } from "./headway.js";
 import { originOf } from "./cargo.js";
+import { cargo, cargoFor, lineVehicle, vehicleRenderer } from "./content.js";
 import { sidingWait } from "./blocks.js";
 import { loopShift } from "./sidings.js";
 import { doubleShift } from "./double-track.js";
@@ -92,21 +93,35 @@ function model(name) {
       z,
     );
   }
-  const road = name === "bus" || name === "truck";
+  const road = name === "bus" || name.endsWith("truck");
   const passenger = name === "bus" || name === "coach";
   const l = road ? 1.57 : 1.75,
     w = road ? 0.59 : 0.71;
-  const body = name === "truck" ? yellow : name === "bus" ? teal : red;
-  if (name.startsWith("load/")) {
+  const body =
+    {
+      truck: yellow,
+      bus: teal,
+      "dump-truck": 0xdda13a,
+      "hopper-wagon": 0x527082,
+      "flatbed-truck": 0x7d99b3,
+      "flatbed-wagon": 0x7b8791,
+    }[name] ?? red;
+  if (name === "engine-couplers") {
+    for (const end of [-1, 1])
+      box(rubber, (pitch / 2 - 0.045) * end, 0.27, 0, 0.09, 0.086, 0.165);
+  } else if (name.startsWith("load/")) {
     const type = name.slice(5);
-    const shade = {
-      quarry: 0xab9e88,
-      forest: 0x995d25,
-      sawmill: 0xd19a58,
-      brick: 0xb83616,
-      farm: 0xffc333,
-      mill: white,
-    }[type];
+    const shade =
+      {
+        quarry: 0xab9e88,
+        forest: 0x995d25,
+        sawmill: 0xd19a58,
+        brick: 0xb83616,
+        farm: 0xffc333,
+        mill: white,
+      }[type] ??
+      cargo[type].color ??
+      white;
     for (let i = -1; i <= 1; i++) {
       if (type === "forest") {
         part(
@@ -155,33 +170,66 @@ function model(name) {
       const offset = road ? -0.27 : 0;
       const bedLength = road ? 0.99 : 1.73;
       if (road) {
-        box(yellow, 0.517, 0.378, 0, 0.532, 0.35, w);
+        box(body, 0.517, 0.378, 0, 0.532, 0.35, w);
         box(glass, 0.517, 0.622, 0, 0.535, 0.207, w);
-        box(yellow, 0.517, 0.748, 0, 0.538, 0.065, w);
+        box(body, 0.517, 0.748, 0, 0.538, 0.065, w);
         box(steel, 0.79, 0.407, 0, 0.018, 0.116, 0.305);
       } else box(rubber, 0, 0.26, 0, pitch, 0.086, 0.165);
       box(steel, offset, 0.267, 0, bedLength, 0.084, w);
+      const hopper = name === "hopper-wagon" || name === "dump-truck";
+      const flat = name.startsWith("flatbed");
+      const sideHeight = flat ? 0.12 : hopper ? 0.39 : 0.29;
+      const sideY = 0.3 + sideHeight / 2;
       for (let side of [-1, 1]) {
-        box(body, offset, 0.425, side * (w / 2 - 0.022), bedLength, 0.29, 0.05);
+        box(
+          body,
+          offset,
+          sideY,
+          side * (w / 2 - 0.022),
+          bedLength,
+          sideHeight,
+          0.05,
+        );
         box(
           body,
           offset + side * (bedLength / 2 - 0.028),
-          0.425,
+          sideY,
           0,
           0.054,
-          0.29,
+          sideHeight,
           w,
         );
         for (let i = -2; i <= 2; i++)
           box(
             body,
             offset + i * bedLength * 0.21,
-            0.424,
+            sideY,
             (side * w) / 2,
             0.047,
-            0.31,
+            sideHeight + 0.018,
             0.05,
           );
+      }
+      if (hopper) {
+        box(steel, offset, 0.23, 0, bedLength * 0.62, 0.21, w * 0.67);
+        box(
+          white,
+          offset + 0.14,
+          0.54,
+          w / 2 + 0.006,
+          bedLength * 0.31,
+          0.03,
+          0.014,
+        );
+        box(
+          white,
+          offset + 0.14,
+          0.54,
+          -w / 2 - 0.006,
+          bedLength * 0.31,
+          0.03,
+          0.014,
+        );
       }
     }
   }
@@ -194,23 +242,31 @@ function model(name) {
 // its own: a crowded map draws all its vehicles in a few calls, not one call
 // per car (docs/progress.md, раздел 48). The payload of a truck or wagon is a
 // second instance in the load's own mesh, hidden when there is nothing loaded.
+const emptyAssets = new Map();
+const visualAssets = { engine: "diesel-freight", bus: "city-bus" };
+const sampledBogieHalfLength = 0.2;
+
 export function createTraffic(scene, game) {
   const fleets = new Map();
+  let activeAssets;
+  const wheelTravel = new WeakMap();
   function grow(entry) {
     const old = entry.mesh;
     const mesh = new T.InstancedMesh(
-      model(entry.name),
-      material,
+      entry.part?.geometry ?? model(entry.name),
+      entry.part?.material ?? material,
       entry.capacity * 2,
     );
     if (old) {
       // Matrices already written this frame move over to the bigger mesh.
       mesh.instanceMatrix.array.set(old.instanceMatrix.array);
       scene.remove(old);
+      old.dispose();
     }
     // Instances move all over the map: the bounds of the single car do not
     // describe them, so the whole mesh is never culled.
     mesh.name = entry.name;
+    mesh.userData.sharedAsset = true;
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     mesh.count = 0;
@@ -218,16 +274,17 @@ export function createTraffic(scene, game) {
     entry.capacity *= 2;
     scene.add(mesh);
   }
-  function fleet(name) {
-    let entry = fleets.get(name);
+  function fleet(name, part) {
+    const key = part ?? name;
+    let entry = fleets.get(key);
     if (entry) return entry;
-    entry = { name, capacity: 32, used: 0, mesh: null };
-    fleets.set(name, entry);
+    entry = { name, part, capacity: 32, used: 0, mesh: null };
+    fleets.set(key, entry);
     grow(entry);
     return entry;
   }
-  function emit(name, matrix) {
-    const entry = fleet(name);
+  function emit(name, matrix, part) {
+    const entry = fleet(name, part);
     if (entry.used >= entry.capacity) grow(entry);
     entry.mesh.setMatrixAt(entry.used++, matrix);
   }
@@ -238,7 +295,78 @@ export function createTraffic(scene, game) {
     .multiply(new T.Matrix4().makeScale(0.55, 0.95, 0.85));
   const world = new T.Matrix4();
   const loaded = new T.Matrix4();
-  return function update() {
+  const partMatrix = new T.Matrix4();
+  const animated = new T.Matrix4();
+  const roll = new T.Matrix4();
+  function railPoint(line, distance) {
+    return loopShift(
+      game,
+      line,
+      distance,
+      doubleShift(
+        game,
+        line,
+        distance,
+        sample(game, line, distance),
+        linkSizes(game, line),
+      ),
+    );
+  }
+  function roadWheelState(line) {
+    const at = center(line);
+    const sign = line.returning ? -1 : 1;
+    const before = sample(game, line, at);
+    const after = sample(game, line, at + sign * 0.7);
+    const turn = Math.atan2(
+      before.dx * after.dz - before.dz * after.dx,
+      before.dx * after.dx + before.dz * after.dz,
+    );
+    const previous = wheelTravel.get(line);
+    const travelled = previous
+      ? previous.travelled + Math.min(Math.abs(previous.at - at), 2)
+      : 0;
+    wheelTravel.set(line, { at, travelled });
+    return { travelled, steer: T.MathUtils.clamp(-turn, -0.36, 0.36) };
+  }
+  function emitAsset(type, parts, line, at) {
+    const wheel = type === "bus" ? roadWheelState(line) : undefined;
+    for (const part of parts) {
+      if (part.name.startsWith("wheel-") && wheel) {
+        animated
+          .makeRotationY(part.name.startsWith("wheel-front") ? wheel.steer : 0)
+          .multiply(
+            roll.makeRotationZ(-wheel.travelled / Math.max(part.radius, 0.06)),
+          )
+          .copyPosition(part.transform);
+        partMatrix.multiplyMatrices(world, animated);
+      } else if (part.name.startsWith("bogie-")) {
+        const pivot = at + part.transform.elements[12];
+        const back = railPoint(line, pivot - sampledBogieHalfLength);
+        const front = railPoint(line, pivot + sampledBogieHalfLength);
+        partMatrix
+          .makeRotationY(-Math.atan2(front.z - back.z, front.x - back.x))
+          .setPosition(
+            (front.x + back.x) / 2,
+            0.19 + part.transform.elements[13],
+            (front.z + back.z) / 2,
+          );
+      } else {
+        partMatrix.multiplyMatrices(world, part.transform);
+      }
+      emit(visualAssets[type] + "/" + part.name, partMatrix, part);
+    }
+    if (type === "engine") emit("engine-couplers", world);
+  }
+  return function update(imported = emptyAssets) {
+    if (imported !== activeAssets) {
+      for (const [key, entry] of fleets) {
+        if (!entry.part) continue;
+        scene.remove(entry.mesh);
+        entry.mesh.dispose();
+        fleets.delete(key);
+      }
+      activeAssets = imported;
+    }
     for (const entry of fleets.values()) entry.used = 0;
     for (const line of game.lines) {
       const road = line.mode === "road";
@@ -259,8 +387,12 @@ export function createTraffic(scene, game) {
           );
       }
       if (!visible) continue;
-      const load = "load/" + game.sites[originOf(line)].type;
+      const load = "load/" + cargoFor(game.sites[originOf(line)].type);
+      const power = vehicleRenderer(line);
+      const wagon = road ? undefined : vehicleRenderer(line, true);
+      const wagonCapacity = lineVehicle(line).load;
       for (let i = 0; i < count; i++) {
+        let at;
         if (road) {
           const p = lane(game, line);
           world
@@ -269,35 +401,30 @@ export function createTraffic(scene, game) {
         } else {
           // Sample each end independently so adjacent couplers meet at bends.
           const back = center(line) + (i - count / 2) * pitch;
-          const [a, b] = [back, back + pitch].map((s) =>
-            loopShift(
-              game,
-              line,
-              s,
-              doubleShift(
-                game,
-                line,
-                s,
-                sample(game, line, s),
-                linkSizes(game, line),
-              ),
-            ),
-          );
+          at = back + pitch / 2;
+          const a = railPoint(line, back);
+          const b = railPoint(line, back + pitch);
           world
             .makeRotationY(-Math.atan2(b.z - a.z, b.x - a.x))
             .setPosition((a.x + b.x) / 2, 0.18, (a.z + b.z) / 2);
         }
-        const type = road
-          ? line.passenger
-            ? "bus"
-            : "truck"
-          : i === count - 1
+        const style = road || i === count - 1 ? power : wagon;
+        const type =
+          style === "locomotive"
             ? "engine"
-            : line.passenger
+            : style === "passenger-wagon"
               ? "coach"
-              : "wagon";
-        emit(type, world);
-        if ((type === "truck" || type === "wagon") && line.load > i * 8) {
+              : style === "freight-wagon"
+                ? "wagon"
+                : style;
+        const parts = imported.get(visualAssets[type]);
+        if (parts) emitAsset(type, parts, line, at);
+        else emit(type, world);
+        if (
+          !line.passenger &&
+          (road || i < count - 1) &&
+          line.load > i * wagonCapacity
+        ) {
           if (road) emit(load, loaded.multiplyMatrices(world, carrying));
           else emit(load, world);
         }

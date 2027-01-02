@@ -1,0 +1,62 @@
+[
+  {
+    "id": "quarry",
+    "cargo": "quarry",
+    "building": "quarry",
+    "initialStock": 48
+  },
+  {
+    "id": "brick",
+    "cargo": "brick",
+    "building": "factory",
+    "initialStock": 0
+  },
+  {
+    "id": "farm",
+    "cargo": "farm",
+    "building": "farm",
+    "initialStock": 48
+  },
+  {
+    "id": "mill",
+    "cargo": "mill",
+    "building": "mill",
+    "initialStock": 0
+  },
+  {
+    "id": "forest",
+    "cargo": "forest",
+    "building": "forest",
+    "initialStock": 48
+  },
+  {
+    "id": "sawmill",
+    "cargo": "sawmill",
+    "building": "sawmill",
+    "initialStock": 0
+  },
+  {
+    "id": "iron-mine",
+    "cargo": "iron-ore",
+    "building": "quarry",
+    "initialStock": 48
+  },
+  {
+    "id": "coal-mine",
+    "cargo": "coal",
+    "building": "coal-mine",
+    "initialStock": 48
+  },
+  {
+    "id": "steelworks",
+    "cargo": "steel",
+    "building": "steelworks",
+    "initialStock": 0
+  },
+  {
+    "id": "machine-works",
+    "cargo": "equipment",
+    "building": "machine-works",
+    "initialStock": 0
+  }
+]

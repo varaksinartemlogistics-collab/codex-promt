@@ -69,15 +69,55 @@ function ahead(gap, line, other) {
   return gap > epsilon || (Math.abs(gap) <= epsilon && other.id < line.id);
 }
 
-export function holdRoad(game, line, proposedDistance, departing = false) {
+// A possible conflict shares one of the vehicle's current lane endpoints.
+// Index route membership at the start of each step. The lists still reference
+// live vehicles, so a change of position, direction or wait is observed.
+export function roadLinesBySite(lines) {
+  const index = new Map();
+  for (const line of lines) {
+    if (line.mode !== "road") continue;
+    for (const site of line.path) {
+      const members = index.get(site);
+      if (members) members.push(line);
+      else index.set(site, [line]);
+    }
+  }
+  return index;
+}
+
+function* candidates(game, index, lane, midLink) {
+  if (!index) {
+    yield* game.lines;
+    return;
+  }
+  yield* index.get(lane.from) ?? [];
+  if (midLink) return;
+  for (const line of index.get(lane.to) ?? [])
+    if (!line.path.includes(lane.from)) yield line;
+}
+
+export function holdRoad(
+  game,
+  line,
+  proposedDistance,
+  departing = false,
+  index,
+  checkSignal = (vehicle, next) => signalBlocked(game, vehicle, next),
+) {
   if (line.mode !== "road" || game.lines.length < 2) return false;
   const current = progress(line, line.distance);
   const next = progress(line, proposedDistance);
   const lane = leg(game, line, current);
   const toJunction = lane.end - next;
   const midLink = !departing && toJunction >= separation;
-  for (const other of game.lines) {
-    if (other === line || other.mode !== "road" || other.wait) continue;
+  for (const other of candidates(game, index, lane, midLink && !departing)) {
+    if (
+      other === line ||
+      other.mode !== "road" ||
+      other.wait ||
+      (index && other.selling && !game.lines.includes(other))
+    )
+      continue;
     // A direct service on another road cannot impede us between stations.
     // Avoid geometry and progress lookups for the common disjoint case.
     if (
@@ -125,11 +165,7 @@ export function holdRoad(game, line, proposedDistance, departing = false) {
       target.to === lane.to &&
       lane.from !== target.from &&
       !passing &&
-      !signalBlocked(
-        game,
-        other,
-        other.distance + (other.returning ? -0.35 : 0.35),
-      ) &&
+      !checkSignal(other, other.distance + (other.returning ? -0.35 : 0.35)) &&
       ahead(lane.end - current - remaining, line, other)
     )
       return true;

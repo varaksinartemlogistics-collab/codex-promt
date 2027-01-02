@@ -9,7 +9,7 @@ import { distanceAt, trainLength } from "./crossings.js";
 import { isJunction, isSiding } from "./junctions.js";
 import { doublePath } from "./double-track.js";
 import { awaitsPlatform } from "./platforms.js";
-import { speed } from "./schedule.js";
+import { lineVehicle } from "./content.js";
 import { goesFirst, patience } from "./priority.js";
 
 export { patience, setPatience } from "./priority.js";
@@ -249,7 +249,7 @@ export function blockWait(game, line) {
   const { section, at } = place(game, line);
   return (
     !!section.autoblock &&
-    !!blockedBy(game, line, section, at + speed(line.mode), false)
+    !!blockedBy(game, line, section, at + lineVehicle(line).speed, false)
   );
 }
 
@@ -257,26 +257,32 @@ export function blockWait(game, line) {
 // section? A double section promises that opponents do not obstruct each
 // other, and a train already inside keeps what it holds, so the flag may go
 // only while no two trains then meet. Read by the "Участки" panel and by
-// `removeSecondTrack`; the flag is put back before anything else looks at it.
+// `removeSecondTrack`. Only compare reservations that the removal changes.
 export function liftConflict(game, link) {
-  const double = link.double;
-  delete link.double;
-  try {
-    const held = [];
-    for (const line of game.lines) {
-      const state = holding(game, line);
-      if (state && !state.held) held.push({ line, tracks: state.tracks });
+  const removed = { path: [link.a, link.b] };
+  const held = [];
+  const affected = [];
+  for (const line of game.lines) {
+    const path = holding(game, line)?.tracks[0];
+    if (!path) continue;
+    const reservation = { line, path };
+    held.push(reservation);
+    if (path.double && sharedTrack({ path }, removed))
+      affected.push(reservation);
+  }
+
+  for (const first of affected) {
+    // The shallow copy describes a single-track section, without autoblock.
+    const single = [...first.path];
+    for (const second of held) {
+      if (first === second) continue;
+      const { path } = second;
+      if (
+        overlap(game, single, path) &&
+        (follows(first.path, path) || !overlap(game, first.path, path))
+      )
+        return [first.line, second.line];
     }
-    for (let i = 0; i < held.length; i++)
-      for (let j = i + 1; j < held.length; j++)
-        if (
-          held[i].tracks.some((a) =>
-            held[j].tracks.some((b) => overlap(game, a, b)),
-          )
-        )
-          return [held[i].line, held[j].line];
-  } finally {
-    if (double) link.double = double;
   }
 }
 

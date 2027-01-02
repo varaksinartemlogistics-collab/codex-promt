@@ -1,3 +1,4 @@
+import { junctionLimit, mapSize } from "./maps.js";
 // Cutting a node or a passing siding into a road or railway that is already
 // built, vehicles and all.
 // The track keeps its exact course: the halves of a bent link remember the
@@ -6,7 +7,6 @@ import { alignment, length } from "./alignment.js";
 import {
   isJunction,
   junctionName,
-  maxJunctions,
   sidingApproach,
   validJunction,
 } from "./junctions.js";
@@ -56,7 +56,8 @@ export function splice(game, link, share, siding = true) {
   if (siding && link.mode !== "rail")
     return { problem: "Разъезд строится только на железной дороге" };
   const number = game.sites.filter(isJunction).length + 1;
-  if (number > maxJunctions) return { problem: "Достигнут предел узлов" };
+  if (number > junctionLimit(game.size))
+    return { problem: "Достигнут предел узлов" };
   const { node, before, after } = cut(game, link, share);
   const at = { x: node.x, z: node.z };
   const fail = (problem) => ({ problem, node: at });
@@ -75,7 +76,7 @@ export function splice(game, link, share, siding = true) {
     ...at,
   };
   if (siding) site.siding = true;
-  if (!validJunction(game.sites, site, number))
+  if (!validJunction(game.sites, site, number, game.size))
     return fail("Здесь мешают мост, край карты или соседний объект");
   if (
     game.links.some(
@@ -111,6 +112,7 @@ export function splice(game, link, share, siding = true) {
 
 // Stored shapes come from a sampled curve: short steps inside the valley.
 export function validShape(game, link) {
+  const { scale } = mapSize(game.size);
   const { shape, bend, mode } = link;
   if ((mode !== "rail" && mode !== "road") || bend || !Array.isArray(shape))
     return false;
@@ -120,8 +122,8 @@ export function validShape(game, link) {
       (p) =>
         Number.isFinite(p?.x) &&
         Number.isFinite(p?.z) &&
-        Math.abs(p.x) <= 62 &&
-        Math.abs(p.z) <= 42,
+        Math.abs(p.x) <= 62 * scale &&
+        Math.abs(p.z) <= 42 * scale,
     )
   )
     return false;

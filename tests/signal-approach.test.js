@@ -220,8 +220,10 @@ test("own greens are saved, loaded and checked on loading", () => {
   setSignalGreen(g, node, 30, ids[0]);
   setSignalGreen(g, node, 120, ids[1]);
   setSignalGreen(g, node, 90);
+  setSignalGreen(g, node, 60, ids[2]);
   const copy = decode(encode(g));
   assert.deepEqual(copy.sites[node].greens, g.sites[node].greens);
+  assert.equal(copy.sites[node].greens[ids[2]], 60);
   assert.equal(copy.sites[node].green, 90);
   for (let i = 0; i < 1000; i++) {
     step(g);
@@ -234,7 +236,6 @@ test("own greens are saved, loaded and checked on loading", () => {
     assert.throws(() => validate(bad));
   };
   for (const bad of [
-    { [ids[0]]: 60 },
     { [ids[0]]: 45 },
     { [ids[0]]: "90" },
     { [ids[0]]: null },

@@ -126,9 +126,7 @@ export function roadSignals(game) {
   return signals;
 }
 
-function stops(game, line) {
-  roadSignals(game);
-  const network = networks.get(game);
+function stops(network, line) {
   if (network.routes.has(line)) return network.routes.get(line);
   const result = [];
   let offset = 0;
@@ -208,13 +206,13 @@ export function greenApproach(game, signal) {
   return null;
 }
 
-function occupied(game, signal, vehicle) {
+function occupied(game, network, signal, vehicle) {
   return game.lines.some(
     (line) =>
       line !== vehicle &&
       line.mode === "road" &&
       !line.wait &&
-      stops(game, line).some(
+      stops(network, line).some(
         (stop) =>
           stop.signal === signal &&
           Math.abs(stop.at - center(line)) < stopMargin - epsilon,
@@ -222,12 +220,22 @@ function occupied(game, signal, vehicle) {
   );
 }
 
+export function roadSignalCheck(game) {
+  roadSignals(game);
+  const network = networks.get(game);
+  return (line, proposedDistance) =>
+    signalBlockedOnNetwork(game, network, line, proposedDistance);
+}
+
 export function signalBlocked(game, line, proposedDistance) {
-  if (line.mode !== "road") return false;
+  return line.mode === "road" && roadSignalCheck(game)(line, proposedDistance);
+}
+
+function signalBlockedOnNetwork(game, network, line, proposedDistance) {
   const sign = line.returning ? -1 : 1;
   const current = center(line),
     next = center(line, proposedDistance);
-  return stops(game, line).some((stop) => {
+  return stops(network, line).some((stop) => {
     if (!(line.returning ? stop.backwardEntry : stop.forwardEntry))
       return false;
     const ahead = (stop.at - current) * sign;
@@ -237,7 +245,7 @@ export function signalBlocked(game, line, proposedDistance) {
     const green = signalGreen(game, stop.signal, stop.approach);
     return (
       approachSince(game, stop.signal, stop.approach) < green / 2 &&
-      occupied(game, stop.signal, line)
+      occupied(game, network, stop.signal, line)
     );
   });
 }

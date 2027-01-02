@@ -1,10 +1,4 @@
-import {
-  consume,
-  market,
-  orderValue,
-  validOrder,
-  validSupplies,
-} from "./market.js";
+import { market, orderValue, validOrder, validSupplies } from "./market.js";
 import {
   validWarehouseLevel,
   warehouseLimit,
@@ -42,7 +36,6 @@ import {
   defaultGreen,
   isJunction,
   isSiding,
-  maxJunctions,
   sidingConflict,
   sidingCost,
   sidingProblem,
@@ -53,6 +46,7 @@ import {
 import {
   doubleProblem,
   doubleTrackCost,
+  secondTrackConflict,
   singleProblem,
   validDouble,
 } from "./double-track.js";
@@ -70,6 +64,7 @@ import {
   isFeeder,
   isOnward,
   loadFromYard,
+  openCargo,
   originOf,
   readyUnits,
   storeBatch,
@@ -78,20 +73,25 @@ import {
   yardCapacity,
   yardUsed,
 } from "./cargo.js";
-import { blocked } from "./crossings.js";
-import { roadSignals, signalBlocked } from "./road-signals.js";
-import { holdRoad } from "./headway.js";
+import { blocked, crossingCheck } from "./crossings.js";
+import { roadSignalCheck, roadSignals, signalBlocked } from "./road-signals.js";
+import { holdRoad, roadLinesBySite } from "./headway.js";
 import {
   dwell,
   held,
   intervals,
   recordDeparture,
   sameRoute,
-  speed,
   validSchedule,
   titleLimit,
 } from "./schedule.js";
 import { construction } from "./planning.js";
+import {
+  junctionLimit,
+  mapSize,
+  regionalLinks,
+  regionalSites,
+} from "./maps.js";
 import { paidReach } from "./tranship.js";
 import { normalPriority, priorities } from "./priority.js";
 import {
@@ -111,85 +111,115 @@ import {
   payoff,
   validLoan,
 } from "./loans.js";
-// Fixed-step simulation. Coordinates use world units, money uses integer roubles.
-const layout = [
-  ["city", 3, 6, "Берёзов", 3400],
-  ["quarry", -36, -13, "Каменный карьер"],
-  ["brick", -17, 0, "Кирпичный завод"],
-  ["city", 39, -9, "Заречье", 2100],
-  ["farm", -35, 15, "Зерновая ферма"],
-  ["mill", -15, 21, "Мельница"],
-  ["city", 2, -21, "Северск", 2700],
-  ["forest", 41, 17, "Лесозаготовки"],
-  ["sawmill", 13, 24, "Лесопилка"],
-];
-const towns = [0, 3, 6];
-const capital = 5_000_000;
-const factoryRate = 95;
+import {
+  cargo,
+  cargoFor,
+  city,
+  demand,
+  freightName,
+  industries,
+  map,
+  mapFor,
+  lineVehicle,
+  recipes,
+  vehicleAvailable,
+  vehicleFor,
+} from "./content.js";
+import { calendarYear } from "./clock.js";
+import {
+  deliverInput,
+  inputLimit,
+  passengerLimit,
+  produce,
+  recipeInputs,
+  storedInput,
+  validInput,
+} from "./production.js";
+
+const { capital } = map;
+const factoryRate = 95; // Legacy shipments already in transit without a batch.
 export const loadingLimits = [0, 25, 50, 100];
-// A new freight route waits this long for a full load. Passenger routes and
-// vehicles bought onto an existing route do not take it: they copy the route.
+// Passenger services and vehicles added to an existing line use the line's rule.
 export const defaultLoadingLimit = 100;
-const goods = {
-  city: "Пассажиры",
-  quarry: "Камень",
-  brick: "Кирпич",
-  farm: "Зерно",
-  mill: "Мука",
-  forest: "Древесина",
-  sawmill: "Доски",
-};
-// One unit of input produces one unit of output at the given interval.
-export const recipes = {
-  brick: { source: "quarry", interval: 6 },
-  mill: { source: "farm", interval: 5 },
-  sawmill: { source: "forest", interval: 7 },
-};
+export { recipes };
 
 function requireState(ok, message = "Повреждённое сохранение") {
   if (!ok) throw new Error(message);
 }
 
-export function sitesFor(seed) {
+function mapEntries(size, selected) {
+  return [
+    ...map.sites,
+    ...regionalSites(size),
+    ...selected.sites.slice(map.sites.length),
+  ];
+}
+
+export function sitesFor(seed, size, scenario) {
   requireState(Number.isSafeInteger(seed), "Неверное зерно карты");
+  const selected = mapFor(scenario);
+  requireState(selected, "Неизвестный сценарий карты");
   let state = seed;
   function jitter() {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return (state % 3) - 1;
   }
-  return layout.map(([type, x, z, name, population = 0], i) => ({
+  const entries = mapEntries(size, selected);
+  const cities = entries.filter(({ type }) => type === "city").length;
+  const initialWaiting = Math.min(city.initialWaiting, passengerLimit(entries));
+  return entries.map(({ type, x, z, name, population }, i) => ({
     type,
     x: x + jitter(),
     z: z + jitter(),
     name,
     population,
     delivered: 0,
-    stock: population ? 24 : recipes[type] ? 0 : 48,
+    stock: population
+      ? initialWaiting * (cities - 1)
+      : industries[type].initialStock,
     input: 0,
-    waiting: layout.map((_, j) =>
-      population && i !== j && towns.includes(j) ? 12 : 0,
+    waiting: entries.map(({ type }, j) =>
+      population && i !== j && type === "city" ? initialWaiting : 0,
     ),
   }));
 }
 
-export function newGame(seed = 1) {
-  return {
+export function newGame(seed = 1, { size, scenario } = {}) {
+  const { scale } = mapSize(size);
+  const sites = sitesFor(seed, size, scenario);
+  const selected = mapFor(scenario);
+  const indices = new Map(
+    mapEntries(size, selected).map(({ id }, index) => [id, index]),
+  );
+  const game = {
     version: 1,
     seed,
+    ...(scenario === undefined ? {} : { scenario }),
     tick: 0,
     balance: capital,
     nextId: 1,
-    sites: sitesFor(seed),
-    links: [
-      { a: 0, b: 3, mode: "road" },
-      { a: 0, b: 6, mode: "road" },
-      { a: 3, b: 7, mode: "road" },
-      { a: 5, b: 0, mode: "road" },
-      { a: 1, b: 6, mode: "rail" },
-    ],
+    sites,
+    links: selected.links.map(({ a, b, mode }) => ({
+      a: indices.get(a),
+      b: indices.get(b),
+      mode,
+    })),
     lines: [],
     ledger: [{ tick: 0, label: "Стартовый капитал", amount: capital }],
   };
+  if (scale > 1) {
+    game.size = size;
+    for (const { a: from, b: to } of regionalLinks(size)) {
+      const a = indices.get(from),
+        b = indices.get(to);
+      try {
+        game.links.push(construction(game, a, b, "road").link);
+      } catch {
+        // Terrain jitter can close an optional regional connection.
+      }
+    }
+  }
+  return game;
 }
 
 function book(game, label, amount, line) {
@@ -485,10 +515,10 @@ export function quote(game, a, b, mode, bend) {
   return plan(game, a, b, mode, bend).cost;
 }
 
-export function price(mode, passenger) {
-  if (mode === "road") return passenger ? 220000 : 180000;
-  requireState(mode === "rail", "Неизвестный вид транспорта");
-  return passenger ? 650000 : 560000;
+export function price(mode, passenger, vehicleId) {
+  const vehicle = lineVehicle({ mode, passenger, vehicle: vehicleId });
+  requireState(vehicle, "Неизвестный вид транспорта");
+  return vehicle.price;
 }
 
 function connected(game, a, b, mode) {
@@ -537,7 +567,14 @@ function editableLinkIndex(game, link) {
 export function previewRebuild(game, link, bend) {
   const index = editableLinkIndex(game, link);
   const links = game.links.filter((_, i) => i !== index);
-  return plan({ ...game, links }, link.a, link.b, link.mode, bend);
+  const remaining = { ...game, links };
+  const proposal = plan(remaining, link.a, link.b, link.mode, bend);
+  if (link.double) {
+    const conflict = secondTrackConflict(remaining, proposal.link);
+    requireState(!conflict, conflict);
+    proposal.link.double = true;
+  }
+  return proposal;
 }
 
 export function rebuild(game, link, bend) {
@@ -548,7 +585,6 @@ export function rebuild(game, link, bend) {
     "Измените изгиб участка",
   );
   requireState(game.balance >= cost, "Недостаточно средств на перестройку");
-  if (link.double) replacement.double = true;
   game.links[game.links.indexOf(link)] = replacement;
   book(game, "Перестройка участка", -cost);
   return replacement;
@@ -570,9 +606,16 @@ export function demolish(game, link) {
     }
 }
 
-// Dijkstra on the small undirected station graph. Vehicles keep their assigned path.
+// Vehicles keep their assigned path. Iterate actual neighbours, preserving the
+// site-index tie break when two paths have the same weight.
 export function route(game, a, b, mode) {
   endpoints(game, a, b, mode);
+  const neighbours = game.sites.map(() => []);
+  for (const link of game.links) {
+    if (link.mode !== mode) continue;
+    neighbours[link.a].push(link.b);
+    neighbours[link.b].push(link.a);
+  }
   const pending = new Set(game.sites.keys());
   const distances = game.sites.map(() => Infinity),
     previous = [];
@@ -588,8 +631,8 @@ export function route(game, a, b, mode) {
       return path;
     }
     pending.delete(next);
-    for (const i of pending) {
-      if (!connected(game, next, i, mode)) continue;
+    for (const i of neighbours[next]) {
+      if (!pending.has(i)) continue;
       const d = distances[next] + distance(segment(game, next, i, mode));
       if (d < distances[i]) {
         distances[i] = d;
@@ -607,8 +650,8 @@ export function route(game, a, b, mode) {
 export function accepts(from, to) {
   return (
     (from === "city" && to === "city") ||
-    (!!recipes[from] && to === "city") ||
-    recipes[to]?.source === from
+    (to === "city" && Object.hasOwn(demand, cargoFor(from))) ||
+    Object.hasOwn(recipes[to]?.inputs ?? {}, cargoFor(from))
   );
 }
 
@@ -641,7 +684,9 @@ function service(game, a, b, mode, path, via) {
     accepts(from, to) && !(via && passenger),
     "Нужны два города, сырьё и его завод или завод и город",
   );
-  const capacity = mode === "road" ? (passenger ? 12 : 8) : passenger ? 36 : 24;
+  const freight = cargoFor(from);
+  const vehicle = vehicleFor(mode, passenger, freight);
+  const capacity = vehicle.load * (mode === "rail" ? baseWagons : 1);
   const length = routeLength(game, path, mode);
   const spec = {
     a,
@@ -651,8 +696,9 @@ function service(game, a, b, mode, path, via) {
     path,
     length,
     capacity,
-    cargo: goods[from],
+    cargo: freightName(from),
   };
+  if (cargo[freight]?.vehicleClass) spec.vehicle = vehicle.id;
   if (via) spec.via = { origin: via.origin, dest: via.dest };
   return spec;
 }
@@ -746,7 +792,12 @@ export function setPlatform(game, id, index, number) {
 }
 
 function purchase(game, spec) {
-  const cost = price(spec.mode, spec.passenger);
+  const vehicle = lineVehicle(spec);
+  requireState(
+    vehicleAvailable(vehicle, calendarYear(game.tick)),
+    "Транспорт этой эпохи ещё недоступен",
+  );
+  const cost = vehicle.price;
   requireState(game.balance >= cost, "Недостаточно средств на покупку");
   const line = {
     ...spec,
@@ -766,6 +817,7 @@ function purchase(game, spec) {
   if (title) line.title = title;
   if (priority) line.priority = priority;
   if (line.mode === "rail") line.arrivedAt = game.tick;
+  if (line.via) openCargo(game);
   game.lines.push(line);
   book(game, "Покупка транспорта №" + line.id, -cost);
   return line;
@@ -784,43 +836,27 @@ export function sell(game, id) {
 }
 
 export const resale = (line) =>
-  price(line.mode, line.passenger) * 0.6 +
+  price(line.mode, line.passenger, line.vehicle) * 0.6 +
   wagonResale(orderedWagons(line) - baseWagons);
 
-function produce(game) {
-  game.sites.forEach((site, i) => {
-    if (isJunction(site)) return;
-    const recipe = recipes[site.type];
-    if (site.type === "city") {
-      if (game.tick % 100 === 0) consume(site);
-      if (game.tick % 8) return;
-      for (const dest of towns) {
-        if (dest !== i && site.waiting[dest] < 60) {
-          site.waiting[dest]++;
-          site.stock++;
-        }
-      }
-    } else if (site.stock < warehouseLimit(site)) {
-      if (recipe) {
-        if (site.input && game.tick % recipe.interval === 0) {
-          site.input--;
-          site.stock++;
-        }
-      } else if (game.tick % 5 === 0) site.stock++;
-    }
-  });
-}
-
-function reserved(game, dest) {
+function reserved(game, dest, type) {
   return game.lines.reduce(
-    (sum, l) => sum + (!l.via && l.b === dest && !l.returning ? l.load : 0),
-    transferInbound(game, dest),
+    (sum, line) =>
+      sum +
+      (!line.via &&
+      line.b === dest &&
+      !line.returning &&
+      (type === undefined || cargoFor(game.sites[line.a].type) === type)
+        ? line.load
+        : 0),
+    transferInbound(game, dest, type),
   );
 }
 
 export function warehouseStatus(game, index) {
   const site = game.sites[index];
-  const receiving = Boolean(recipes[site.type]);
+  const materials = recipeInputs(site);
+  const receiving = materials.length > 0;
   return {
     capacity: warehouseLimit(site),
     stock: site.stock,
@@ -828,6 +864,12 @@ export function warehouseStatus(game, index) {
     input: site.input,
     inbound: receiving ? reserved(game, index) : 0,
     upgradeCost: warehouseUpgradeCost(site),
+    materials: materials.map(([type, amount]) => ({
+      type,
+      stock: storedInput(site, type),
+      inbound: reserved(game, index, type),
+      capacity: inputLimit(site, amount),
+    })),
   };
 }
 
@@ -842,7 +884,7 @@ export function legCost(line) {
   const empty = line.returning && !line.load;
   return Math.ceil(
     line.length *
-      (line.mode === "road" ? 85 : 185) *
+      lineVehicle(line).runningCost *
       (1 + extra / 5) *
       (empty ? emptyReturnFactor : 1),
   );
@@ -853,12 +895,13 @@ export function roundTripCost(line) {
   return legCost(line) + legCost({ ...line, returning: true, load: 0 });
 }
 
-function depart(game, line) {
+function depart(game, line, road) {
   const origin = game.sites[originIndex(line)];
   const dest = line.returning ? line.a : line.b;
   const carries = line.passenger || !line.returning;
   const shipper = game.sites[originOf(line)];
   const receiver = game.sites[destinationOf(line)];
+  const type = cargoFor(shipper.type);
   let load = 0,
     order;
   if (line.passenger) {
@@ -869,11 +912,12 @@ function depart(game, line) {
     load = Math.min(line.capacity, readyUnits(game, line.a, from, to));
   } else if (carries) {
     const target = destinationOf(line);
-    if (receiver.type === "city")
-      order = market(game, target, shipper.type).open;
+    if (receiver.type === "city") order = market(game, target, type).open;
     const space =
       order ??
-      warehouseLimit(receiver) - receiver.input - reserved(game, target);
+      inputLimit(receiver, recipes[receiver.type].inputs[type]) -
+        storedInput(receiver, type) -
+        reserved(game, target, type);
     load = Math.min(line.capacity, origin.stock, space);
     if (isFeeder(line))
       load = Math.min(
@@ -908,7 +952,10 @@ function depart(game, line) {
     line.wait = 1;
     return;
   }
-  if (line.mode === "road" && holdRoad(game, line, line.distance, true)) {
+  if (
+    line.mode === "road" &&
+    holdRoad(game, line, line.distance, true, road.lines, road.signal)
+  ) {
     line.wait = 1;
     return;
   }
@@ -933,8 +980,8 @@ function depart(game, line) {
         : span(game, originOf(line), destinationOf(line));
       const value =
         order === undefined
-          ? Math.floor(reach * load * factoryRate)
-          : orderValue(shipper.type, order, load, reach);
+          ? Math.floor(reach * load * cargo[type].factoryRate)
+          : orderValue(type, order, load, reach);
       createBatch(game, line, load, value);
     }
   }
@@ -947,10 +994,17 @@ export function tripRevenue(game, line) {
   if (line.via) return batchOnLine(game, line)?.value ?? 0;
   const distance = span(game, line.a, line.b);
   if (line.order !== undefined)
-    return orderValue(game.sites[line.a].type, line.order, line.load, distance);
+    return orderValue(
+      cargoFor(game.sites[line.a].type),
+      line.order,
+      line.load,
+      distance,
+    );
   // Honor the original tariff for deliveries already in transit in old saves.
+  const batch = batchOnLine(game, line);
+  if (batch && game.sites[line.b].type !== "city") return batch.value;
   const rate = line.passenger
-    ? 55
+    ? city.passengerRate
     : game.sites[line.b].type === "city"
       ? 145
       : factoryRate;
@@ -968,11 +1022,16 @@ function arrive(game, line) {
       if (!line.passenger) {
         site.delivered += line.load;
         if (site.type === "city") site.population += line.load * 2;
-        else site.input += line.load;
+        else
+          deliverInput(
+            site,
+            cargoFor(game.sites[originOf(line)].type),
+            line.load,
+          );
       }
       // Legacy shipments were consumed immediately. New orders replenish stock.
       if (line.order !== undefined || (line.via && site.type === "city")) {
-        const type = game.sites[originOf(line)].type;
+        const type = cargoFor(game.sites[originOf(line)].type);
         const stock = (site.supplies ??= {});
         stock[type] = (stock[type] ?? 0) + line.load;
       }
@@ -990,16 +1049,21 @@ function arrive(game, line) {
   applyOrder(line);
 }
 
-export function roadDelay(game, line, next = nextDistance(line)) {
+export function roadDelay(game, line, next = nextDistance(line), road) {
   if (line.mode !== "road") return "";
   if (line.wait)
     return holdRoad(game, line, line.distance, true) ? "Ждёт выезда" : "";
-  if (blocked(game, line, next)) return "Переезд закрыт";
-  if (signalBlocked(game, line, next)) return "Красный светофор";
-  return holdRoad(game, line, next) ? "Ждёт проезда" : "";
+  if (road ? road.crossing(line, next) : blocked(game, line, next))
+    return "Переезд закрыт";
+  if (road ? road.signal(line, next) : signalBlocked(game, line, next))
+    return "Красный светофор";
+  return holdRoad(game, line, next, false, road?.lines, road?.signal)
+    ? "Ждёт проезда"
+    : "";
 }
+
 function nextDistance(line) {
-  const pace = speed(line.mode);
+  const pace = lineVehicle(line).speed;
   return line.returning
     ? Math.max(0, line.distance - pace)
     : Math.min(line.length, line.distance + pace);
@@ -1008,14 +1072,22 @@ export function step(game) {
   game.tick++;
   serviceLoan(game);
   produce(game);
+  const road = game.lines.some((line) => line.mode === "road")
+    ? {
+        lines: roadLinesBySite(game.lines),
+        signal: roadSignalCheck(game),
+        crossing: crossingCheck(game),
+      }
+    : undefined;
   for (const line of [...game.lines]) {
     if (line.wait) {
       if (shunt(game, line)) continue;
-      if (takePlatform(game, line) && --line.wait === 0) depart(game, line);
+      if (takePlatform(game, line) && --line.wait === 0)
+        depart(game, line, road);
       continue;
     }
     const next = nextDistance(line);
-    if (roadDelay(game, line, next)) continue;
+    if (roadDelay(game, line, next, road)) continue;
     if (line.mode === "rail" && !passSidings(game, line, next)) continue;
     line.distance = next;
     if (line.distance === (line.returning ? 0 : line.length))
@@ -1034,18 +1106,24 @@ export function validate(game) {
       count(game.nextId) &&
       game.nextId > 0,
   );
-  const expected = sitesFor(game.seed);
+  const expected = sitesFor(game.seed, game.size, game.scenario);
+  const waitingLimit = passengerLimit(expected);
   for (const field of ["sites", "links", "lines", "ledger"])
     requireState(Array.isArray(game[field]));
   requireState(
     game.sites.length >= expected.length &&
-      game.sites.length <= expected.length + maxJunctions,
+      game.sites.length <= expected.length + junctionLimit(game.size),
   );
   for (let i = expected.length; i < game.sites.length; i++) {
     const site = game.sites[i];
     requireState(
       isJunction(site) &&
-        validJunction(game.sites.slice(0, i), site, i - expected.length + 1),
+        validJunction(
+          game.sites.slice(0, i),
+          site,
+          i - expected.length + 1,
+          game.size,
+        ),
     );
   }
   game.sites.forEach((s, i) => {
@@ -1074,12 +1152,15 @@ export function validate(game) {
     requireState(
       count(s.stock, warehouseLimit(s)) &&
         count(s.input, warehouseLimit(s)) &&
+        validInput(s) &&
         count(s.delivered),
     );
     requireState(
       Array.isArray(s.waiting) && s.waiting.length === expected.length,
     );
-    requireState(s.waiting.every((n, j) => count(n, base.waiting[j] ? 60 : 0)));
+    requireState(
+      s.waiting.every((n, j) => count(n, base.waiting[j] ? waitingLimit : 0)),
+    );
     if (s.type === "city") {
       requireState(
         s.stock === s.waiting.reduce((a, b) => a + b, 0) && !s.input,
@@ -1087,7 +1168,8 @@ export function validate(game) {
       requireState(s.population === base.population + 2 * s.delivered);
     } else {
       requireState(!s.population && s.input <= s.delivered);
-      if (!recipes[s.type]) requireState(!s.delivered);
+      if (!Object.keys(recipes[s.type].inputs).length)
+        requireState(!s.delivered);
     }
   });
   const seen = new Set();
@@ -1130,7 +1212,7 @@ export function validate(game) {
     );
     const spec = service(game, l.a, l.b, l.mode, l.path, l.via);
     if (l.mode === "rail") spec.capacity = wagons(l) * wagonLoad(spec);
-    for (const key of ["length", "capacity", "passenger", "cargo"])
+    for (const key of ["length", "capacity", "passenger", "cargo", "vehicle"])
       requireState(spec[key] === l[key]);
     requireState(
       Number.isFinite(l.distance) && l.distance >= 0 && l.distance <= l.length,
@@ -1179,8 +1261,10 @@ export function validate(game) {
   });
   game.sites.forEach((s, i) => {
     requireState(validSupplies(game, i));
-    if (recipes[s.type])
-      requireState(s.input + reserved(game, i) <= warehouseLimit(s));
+    for (const [type, amount] of recipeInputs(s))
+      requireState(
+        storedInput(s, type) + reserved(game, i, type) <= inputLimit(s, amount),
+      );
   });
   let sum = archivedBalance(game),
     last = 0;
@@ -1193,7 +1277,7 @@ export function validate(game) {
     );
     requireState(
       typeof entry.label === "string" &&
-        /^[а-яёА-ЯЁ №0-9]+$/u.test(entry.label),
+        /^[а-яёА-ЯЁ №0-9-]+$/u.test(entry.label),
     );
     sum += entry.amount;
     last = entry.tick;

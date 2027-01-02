@@ -80,10 +80,22 @@ try {
   assert.notEqual(await page.locator("#confirm").textContent(), straight);
   await page.locator("#cancel").click();
   await page.locator("#preview").waitFor({ state: "hidden" });
-  const click = (selector) => {
+  const click = async (selector) => {
     console.log(selector);
+    if (selector === "#files" || selector === "#pause")
+      await page.waitForFunction(
+        (id) => typeof document.querySelector(id)?.onclick === "function",
+        selector,
+      );
     return page.locator(selector).dispatchEvent("click");
   };
+  const uploadSave = (file) =>
+    page.locator("#upload").setInputFiles({
+      name: file.split("/").at(-1),
+      mimeType: "application/json",
+      buffer: readFileSync(file),
+    });
+
   await click("#rail");
   await click('[data-site="3"]');
   await click('[data-site="0"]');
@@ -597,7 +609,7 @@ try {
   await page.reload();
   await click("#pause");
   await click("#files");
-  await page.locator("#upload").setInputFiles("artifacts/load-wait.json");
+  await uploadSave("artifacts/load-wait.json");
   await page.getByText("Карта №1950 открыта", { exact: true }).last().waitFor();
   await click("#fleet");
   assert.equal(
@@ -634,7 +646,7 @@ try {
   await page.reload();
   await click("#pause");
   await click("#files");
-  await page.locator("#upload").setInputFiles("artifacts/priority.json");
+  await uploadSave("artifacts/priority.json");
   await page.getByText("Карта №1950 открыта", { exact: true }).last().waitFor();
   await click("#fleet");
   const priority = page.locator(`[data-priority="${fast.id}"]`);
@@ -678,7 +690,7 @@ try {
   await page.reload();
   await click("#pause");
   await click("#files");
-  await page.locator("#upload").setInputFiles("artifacts/autoblock.json");
+  await uploadSave("artifacts/autoblock.json");
   await page.getByText("Карта №1950 открыта", { exact: true }).last().waitFor();
   await click("#fleet");
   await page
@@ -699,7 +711,7 @@ try {
   await page.reload();
   await click("#pause");
   await click("#files");
-  await page.locator("#upload").setInputFiles("artifacts/single-track.json");
+  await uploadSave("artifacts/single-track.json");
   await page.getByText("Карта №1950 открыта", { exact: true }).last().waitFor();
   await click("#infra");
   await page.locator("#segment").selectOption({ index: lift.links.length - 1 });
@@ -761,7 +773,7 @@ try {
     await page.reload();
     await click("#pause");
     await click("#files");
-    await page.locator("#upload").setInputFiles(`artifacts/lamps-${name}.json`);
+    await uploadSave(`artifacts/lamps-${name}.json`);
     await page
       .getByText("Карта №1950 открыта", { exact: true })
       .last()
@@ -782,7 +794,7 @@ try {
   await page.reload();
   await click("#pause");
   await click("#files");
-  await page.locator("#upload").setInputFiles("artifacts/lamps-green.json");
+  await uploadSave("artifacts/lamps-green.json");
   await page.getByText("Карта №1950 открыта", { exact: true }).last().waitFor();
   await click('[data-site="9"]');
   assert.match(

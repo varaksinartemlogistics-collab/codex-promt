@@ -1,3 +1,4 @@
+import { mapSize } from "./maps.js";
 // The same sampled centreline drives pricing, routing, rendering and movement.
 export function alignment(game, { a, b, bend = 0, shape }) {
   const p = game.sites[a],
@@ -7,6 +8,7 @@ export function alignment(game, { a, b, bend = 0, shape }) {
   // A link cut by a siding keeps the course it had before.
   if (shape) return [p, ...shape, q];
   if (!bend) return [p, q];
+  const { scale } = mapSize(game.size);
   const dx = q.x - p.x,
     dz = q.z - p.z;
   const count = Math.ceil(Math.hypot(dx, dz) / 1.25);
@@ -15,7 +17,7 @@ export function alignment(game, { a, b, bend = 0, shape }) {
       f = 4 * bend * t * (1 - t);
     const x = p.x + t * dx - f * dz,
       z = p.z + t * dz + f * dx;
-    if (Math.abs(x) > 62 || Math.abs(z) > 42)
+    if (Math.abs(x) > 62 * scale || Math.abs(z) > 42 * scale)
       throw Error("За пределами долины");
     return { x, z };
   });
@@ -29,6 +31,25 @@ export function length(points) {
     );
   return d;
 }
+
+export const secondTrackGauge = 1.9;
+
+// Offset to the left of A → B, using neighbouring points for the tangent.
+export function secondTrackPath(game, link) {
+  const points = alignment(game, link);
+  return points.map((point, index) => {
+    const previous = points[Math.max(0, index - 1)];
+    const next = points[Math.min(points.length - 1, index + 1)];
+    const dx = next.x - previous.x;
+    const dz = next.z - previous.z;
+    const size = Math.hypot(dx, dz) || 1;
+    return {
+      x: point.x + (secondTrackGauge * dz) / size,
+      z: point.z - (secondTrackGauge * dx) / size,
+    };
+  });
+}
+
 export function segment(game, a, b, mode) {
   const link = game.links.find(
     (l) =>

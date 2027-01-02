@@ -165,9 +165,19 @@ export function closed(game, crossing) {
   return occupied(game, networks.get(game), crossing);
 }
 
-export function blocked(game, line, proposedDistance) {
-  if (line.mode !== "road" || !crossings(game).length) return false;
+export function crossingCheck(game) {
+  crossings(game);
   const network = networks.get(game);
+  return (line, proposedDistance) =>
+    network.points.length > 0 &&
+    blockedOnNetwork(game, network, line, proposedDistance);
+}
+
+export function blocked(game, line, proposedDistance) {
+  return line.mode === "road" && crossingCheck(game)(line, proposedDistance);
+}
+
+function blockedOnNetwork(game, network, line, proposedDistance) {
   const sign = line.returning ? -1 : 1;
   const current = center(line),
     next = center(line, proposedDistance);

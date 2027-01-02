@@ -1,0 +1,78 @@
+[
+  {
+    "id": "town",
+    "renderer": "town"
+  },
+  {
+    "id": "quarry",
+    "renderer": "quarry"
+  },
+  {
+    "id": "factory",
+    "renderer": "factory"
+  },
+  {
+    "id": "farm",
+    "renderer": "farm"
+  },
+  {
+    "id": "mill",
+    "renderer": "mill"
+  },
+  {
+    "id": "forest",
+    "renderer": "forest"
+  },
+  {
+    "id": "sawmill",
+    "renderer": "sawmill"
+  },
+  {
+    "id": "truck",
+    "renderer": "truck"
+  },
+  {
+    "id": "bus",
+    "renderer": "bus"
+  },
+  {
+    "id": "locomotive",
+    "renderer": "locomotive"
+  },
+  {
+    "id": "freight-wagon",
+    "renderer": "freight-wagon"
+  },
+  {
+    "id": "passenger-wagon",
+    "renderer": "passenger-wagon"
+  },
+  {
+    "id": "coal-mine",
+    "renderer": "coal-mine"
+  },
+  {
+    "id": "steelworks",
+    "renderer": "steelworks"
+  },
+  {
+    "id": "machine-works",
+    "renderer": "machine-works"
+  },
+  {
+    "id": "dump-truck",
+    "renderer": "dump-truck"
+  },
+  {
+    "id": "hopper-wagon",
+    "renderer": "hopper-wagon"
+  },
+  {
+    "id": "flatbed-truck",
+    "renderer": "flatbed-truck"
+  },
+  {
+    "id": "flatbed-wagon",
+    "renderer": "flatbed-wagon"
+  }
+]

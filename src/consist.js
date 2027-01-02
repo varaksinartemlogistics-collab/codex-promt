@@ -6,15 +6,15 @@
 // `line.wagonsNext` is an order that waits for the next terminal, so that a
 // train on the line never changes its length under the block reservation.
 
-export const baseWagons = 3;
-export const maxWagons = 5;
-export const wagonCost = 150_000;
-export const extensionCost = 200_000;
+import { infrastructure, lineVehicle } from "./content.js";
+
+export const { baseWagons, maxWagons, wagonCost, extensionCost } =
+  infrastructure.rail;
 
 export const wagons = (line) => line.wagons ?? baseWagons;
 // What the train will have once the pending order is carried out.
 export const orderedWagons = (line) => line.wagonsNext ?? wagons(line);
-export const wagonLoad = (line) => (line.passenger ? 12 : 8);
+export const wagonLoad = (line) => lineVehicle(line).load;
 
 export const fitsLong = (game, line) =>
   [line.a, line.b].every((index) => game.sites[index].longPlatforms === true);

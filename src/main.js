@@ -1,3 +1,4 @@
+import { freightName } from "./content.js";
 import { marketPanel } from "./market-panel.js";
 import { yardPanel } from "./cargo-panel.js";
 import { warehousePanel } from "./warehouse-panel";
@@ -11,6 +12,7 @@ import { company } from "./company";
 import { library } from "./files";
 import { save, load } from "./storage";
 import { createTraffic } from "./traffic";
+import { assetModels, availableModel, modelLod } from "./asset-models.js";
 import {
   qualities,
   qualityNames,
@@ -18,7 +20,7 @@ import {
   saveQuality,
 } from "./graphics.js";
 import { view } from "./view";
-import { clock, date } from "./clock";
+import { calendarYear, clock, date } from "./clock";
 import { createMonitor } from "./perf.js";
 import { perfPanel } from "./perf-panel.js";
 import { Vector3 } from "three";
@@ -48,6 +50,14 @@ const restored = await load("auto").catch(() =>
   load("auto.bak").catch(() => null),
 );
 const g = restored || newGame(1950);
+const useImportedModels = !new URLSearchParams(location.search).has(
+  "procedural",
+);
+const gameYear = () => calendarYear(g.tick);
+let importedModels = new Map();
+let modelYear;
+let requestedLod;
+let towns, refreshSites;
 let traffic,
   updateSignals,
   tracks,
@@ -55,24 +65,40 @@ let traffic,
 function removeModel(group) {
   const resources = new Set();
   group.traverse((obj) => {
-    if (obj.geometry) resources.add(obj.geometry);
-    if (obj.material) resources.add(obj.material);
     if (obj.isInstancedMesh) obj.dispose();
+    if (obj.userData.sharedAsset) return;
+    if (obj.geometry) resources.add(obj.geometry);
+    if (obj.material)
+      for (const material of [obj.material].flat()) resources.add(material);
   });
   group.removeFromParent();
   resources.forEach((r) => r.dispose());
 }
 function init() {
+  v.setMapSize(g.size);
   createWorld(
     v.scene,
     g.seed,
     g.sites.filter((s) => s.type !== "junction"),
+    g.size,
   );
-  let towns, gates, loops, stops, seconds;
+  let gates, loops, stops, seconds;
+  towns = undefined;
   const extend = network(v, g);
-  tracks = () => {
+  refreshSites = () => {
     if (towns) removeModel(towns);
-    towns = createSites(v.scene, g.sites, g.seed, g.links);
+    modelYear = gameYear();
+    const available = new Map(
+      [...importedModels].filter(([id]) =>
+        availableModel(importedModels, id, modelYear),
+      ),
+    );
+    towns = createSites(v.scene, g.sites, g.seed, g.links, available);
+    v.renderer.shadowMap.needsUpdate = true;
+    dirty = true;
+  };
+  tracks = () => {
+    refreshSites();
     extend();
     if (gates) removeModel(gates);
     gates = signals(g);
@@ -95,6 +121,22 @@ function init() {
   v.renderer.shadowMap.needsUpdate = true;
 }
 init();
+function refreshAssetLod() {
+  if (!useImportedModels) return;
+  const lod = modelLod(v.quality, v.camera.zoom);
+  if (requestedLod === lod) return;
+  requestedLod = lod;
+  assetModels(lod).then((models) => {
+    if (requestedLod !== lod) return;
+    const newModels = [...models.keys()].some((id) => !importedModels.has(id));
+    // If just one LOD fails, keep the already rendered model as its fallback.
+    importedModels = new Map([...importedModels, ...models]);
+    if (newModels) refreshSites();
+    else towns.userData.setAssetLod(importedModels);
+    v.renderer.shadowMap.needsUpdate = true;
+    dirty = true;
+  });
+}
 function clearScene() {
   for (const child of [...v.scene.children])
     if (!child.isLight) removeModel(child);
@@ -108,7 +150,7 @@ function replace(next) {
   Object.assign(g, next);
   init();
   refreshPins();
-  advance = clock(tick);
+  advance = clock(tick, 4);
   last = performance.now();
   perf.gap();
 }
@@ -124,7 +166,7 @@ const tick = () => {
   steps++;
   step(g);
 };
-let advance = clock(tick);
+let advance = clock(tick, 4);
 const panel = $("#panel");
 function close() {
   business.reset();
@@ -198,17 +240,6 @@ addEventListener("keydown", (e) => {
     if (!e.repeat) $("#pause").click();
   }
 });
-const goods = [
-  "Пассажиры",
-  "Камень",
-  "Кирпич",
-  "Пассажиры",
-  "Зерно",
-  "Мука",
-  "Пассажиры",
-  "Древесина",
-  "Доски",
-];
 function inspectJunction(i) {
   const s = g.sites[i];
   const links = g.links.filter(({ a, b }) => a === i || b === i).length;
@@ -251,6 +282,13 @@ function inspectJunction(i) {
       try {
         act();
         $("#signal-note").textContent = cycle();
+        for (const approach of light.approaches) {
+          const neighbour =
+            approach.link.a === i ? approach.link.b : approach.link.a;
+          $("#signal-green-" + neighbour).value = String(
+            signalGreen(g, light, approach),
+          );
+        }
         business.toast("Светофор перенастроен");
       } catch (error) {
         business.toast(error.message);
@@ -337,7 +375,7 @@ function inspect(i) {
   let lastInfo;
   refresh = () => {
     updateMarket();
-    const info = `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${goods[i]} · ${s.stock}</p>`;
+    const info = `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${freightName(s.type)} · ${s.stock}</p>`;
     if (lastInfo !== info) $("#info").innerHTML = lastInfo = info;
     updateTerminal();
     updateWarehouse();
@@ -411,10 +449,21 @@ function frame(now) {
   }
   refresh();
   business.update();
+  refreshAssetLod();
+  const year = gameYear();
+  if (year !== modelYear) {
+    const unlocked = [...importedModels.keys()].some(
+      (id) =>
+        availableModel(importedModels, id, year) !==
+        availableModel(importedModels, id, modelYear),
+    );
+    if (unlocked) refreshSites();
+    else modelYear = year;
+  }
   const changed =
     priorLines !== g.lines.length || (g.lines.length && g.tick !== priorTick);
   if (changed || dirty) {
-    traffic();
+    traffic(importedModels);
     updateSignals();
   }
   const drawStart = performance.now();

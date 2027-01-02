@@ -1,3 +1,4 @@
+import { mapSize } from "./maps.js";
 import * as T from "three";
 import { graphicsSettings, initialQuality, loadQuality } from "./graphics.js";
 export function view(canvas) {
@@ -32,7 +33,8 @@ export function view(canvas) {
   let yaw = 0.18,
     tilt = 0.87,
     drag,
-    span;
+    span,
+    mapScale = 1;
   function reset() {
     yaw = 0.18;
     tilt = 0.87;
@@ -66,17 +68,17 @@ export function view(canvas) {
   function pan(x, z) {
     center.x = T.MathUtils.clamp(
       center.x + x * Math.cos(yaw) + z * Math.sin(yaw),
-      -70,
-      70,
+      -70 * mapScale,
+      70 * mapScale,
     );
     center.z = T.MathUtils.clamp(
       center.z + z * Math.cos(yaw) - x * Math.sin(yaw),
-      -55,
-      55,
+      -55 * mapScale,
+      55 * mapScale,
     );
   }
   function zoom(scale) {
-    camera.zoom = T.MathUtils.clamp(camera.zoom * scale, 0.72, 6);
+    camera.zoom = T.MathUtils.clamp(camera.zoom * scale, 0.72 / mapScale, 6);
   }
   addEventListener("resize", resize);
   canvas.onwheel = (e) => zoom(Math.exp(-e.deltaY * 0.001));
@@ -134,6 +136,15 @@ export function view(canvas) {
     camera,
     draw,
     reset,
+    setMapSize(size) {
+      mapScale = mapSize(size).scale;
+      const shadow = sun.shadow.camera;
+      shadow.left = shadow.bottom = -80 * mapScale;
+      shadow.right = shadow.top = 80 * mapScale;
+      shadow.updateProjectionMatrix();
+      renderer.shadowMap.needsUpdate = true;
+      scene.fog.far = 285 * mapScale;
+    },
     zoom,
     center,
     get yaw() {

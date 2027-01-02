@@ -1,0 +1,169 @@
+{
+  "regional": {
+    "sites": [
+      {
+        "id": "lesogorsk",
+        "type": "city",
+        "x": -57,
+        "z": -43,
+        "name": "Лесогорск",
+        "population": 1900
+      },
+      {
+        "id": "north-forestry",
+        "type": "forest",
+        "x": -83,
+        "z": -47,
+        "name": "Северное лесничество",
+        "population": 0
+      },
+      {
+        "id": "lesogorsk-mill",
+        "type": "sawmill",
+        "x": -78,
+        "z": -21,
+        "name": "Лесогорский комбинат",
+        "population": 0
+      },
+      {
+        "id": "lugovoe",
+        "type": "city",
+        "x": -47,
+        "z": 51,
+        "name": "Луговое",
+        "population": 1600
+      },
+      {
+        "id": "lugovoe-farm",
+        "type": "farm",
+        "x": -80,
+        "z": 48,
+        "name": "Луговое хозяйство",
+        "population": 0
+      },
+      {
+        "id": "lugovoe-mill",
+        "type": "mill",
+        "x": -19,
+        "z": 47,
+        "name": "Луговая мельница",
+        "population": 0
+      }
+    ],
+    "links": [
+      {
+        "a": "lesogorsk",
+        "b": "seversk",
+        "mode": "road"
+      },
+      {
+        "a": "lugovoe",
+        "b": "lesogorsk",
+        "mode": "road"
+      },
+      {
+        "a": "lugovoe",
+        "b": "lugovoe-mill",
+        "mode": "road"
+      }
+    ]
+  },
+  "xl": {
+    "sites": [
+      {
+        "id": "rudny",
+        "type": "city",
+        "x": 51,
+        "z": -64,
+        "name": "Рудный",
+        "population": 2900
+      },
+      {
+        "id": "granite-quarry",
+        "type": "quarry",
+        "x": 84,
+        "z": -66,
+        "name": "Гранитный карьер",
+        "population": 0
+      },
+      {
+        "id": "east-brickworks",
+        "type": "brick",
+        "x": 111,
+        "z": -58,
+        "name": "Восточный кирпичный завод",
+        "population": 0
+      },
+      {
+        "id": "east-forestry",
+        "type": "forest",
+        "x": 107,
+        "z": -28,
+        "name": "Восточное лесничество",
+        "population": 0
+      },
+      {
+        "id": "lakeside-sawmill",
+        "type": "sawmill",
+        "x": 77,
+        "z": -28,
+        "name": "Заозёрная лесопилка",
+        "population": 0
+      },
+      {
+        "id": "zaozersk",
+        "type": "city",
+        "x": 73,
+        "z": 24,
+        "name": "Заозёрск",
+        "population": 4100
+      },
+      {
+        "id": "novoozerny",
+        "type": "city",
+        "x": 110,
+        "z": 30,
+        "name": "Новоозёрный",
+        "population": 2300
+      },
+      {
+        "id": "south-farm",
+        "type": "farm",
+        "x": 101,
+        "z": 63,
+        "name": "Южное хозяйство",
+        "population": 0
+      },
+      {
+        "id": "novoozerny-mill",
+        "type": "mill",
+        "x": 68,
+        "z": 61,
+        "name": "Мельница Новоозёрного",
+        "population": 0
+      }
+    ],
+    "links": [
+      {
+        "a": "rudny",
+        "b": "zarechye",
+        "mode": "road"
+      },
+      {
+        "a": "zaozersk",
+        "b": "zarechye",
+        "mode": "road"
+      },
+      {
+        "a": "zaozersk",
+        "b": "novoozerny",
+        "mode": "road"
+      },
+      {
+        "a": "novoozerny",
+        "b": "south-farm",
+        "mode": "road"
+      }
+    ]
+  }
+}

@@ -1,8 +1,9 @@
-import { alignment } from "./alignment.js";
+import { alignment, secondTrackPath } from "./alignment.js";
 import { clearance } from "./planning.js";
 import { onBridge } from "./river.js";
 
-export const maxJunctions = 48;
+import { junctionLimit, mapSize } from "./maps.js";
+export const maxJunctions = junctionLimit("classic");
 export const isJunction = (site) => site?.type === "junction";
 export const isSiding = (site) => isJunction(site) && site.siding === true;
 // A passing siding sits on open line: at most two tracks lead to it, each long
@@ -15,8 +16,8 @@ export const junctionName = (number) => "Узел " + number;
 export const signalGreens = [30, 60, 90, 120];
 export const defaultGreen = 60;
 const spacing = (site) => (isJunction(site) ? 6 : 10);
-// Own green of single approaches: `{ <neighbour id>: ticks }`. The default and
-// the node-wide `green` are not repeated there.
+// Own green of single approaches: `{ <neighbour id>: ticks }`. Any allowed
+// duration can override the node-wide green, including the default 60 ticks.
 export function validGreens(greens) {
   if (greens === undefined) return true;
   if (!greens || typeof greens !== "object" || Array.isArray(greens))
@@ -25,15 +26,13 @@ export function validGreens(greens) {
   return (
     keys.length > 0 &&
     keys.every(
-      (key) =>
-        /^(0|[1-9]\d*)$/.test(key) &&
-        greens[key] !== defaultGreen &&
-        signalGreens.includes(greens[key]),
+      (key) => /^(0|[1-9]\d*)$/.test(key) && signalGreens.includes(greens[key]),
     )
   );
 }
 
-export function validJunction(sites, site, number) {
+export function validJunction(sites, site, number, size) {
+  const { scale } = mapSize(size);
   const { x, z, mode, name } = site;
   return (
     isJunction(site) &&
@@ -48,8 +47,8 @@ export function validJunction(sites, site, number) {
     validGreens(site.greens) &&
     Number.isFinite(x) &&
     Number.isFinite(z) &&
-    Math.abs(x) <= 61 &&
-    Math.abs(z) <= 41 &&
+    Math.abs(x) <= 61 * scale &&
+    Math.abs(z) <= 41 * scale &&
     !onBridge(x, z, 2.2) &&
     sites.every((s) => Math.hypot(s.x - x, s.z - z) >= spacing(s))
   );
@@ -57,7 +56,7 @@ export function validJunction(sites, site, number) {
 
 export function addJunction(game, mode, point) {
   const number = game.sites.filter(isJunction).length + 1;
-  if (number > maxJunctions) throw Error("Достигнут предел узлов");
+  if (number > junctionLimit(game.size)) throw Error("Достигнут предел узлов");
   const site = {
     type: "junction",
     mode,
@@ -65,10 +64,17 @@ export function addJunction(game, mode, point) {
     x: Math.round(point.x * 10) / 10,
     z: Math.round(point.z * 10) / 10,
   };
-  if (!validJunction(game.sites, site, number))
+  if (!validJunction(game.sites, site, number, game.size))
     throw Error("Выберите сушу вдали от границы карты, реки и других объектов");
   if (game.links.some((link) => clearance(site, alignment(game, link)) < 2.2))
     throw Error("Слишком близко к существующему участку");
+  if (
+    game.links.some(
+      (link) =>
+        link.double && clearance(site, secondTrackPath(game, link)) < 2.2,
+    )
+  )
+    throw Error("Слишком близко ко второму пути");
   return game.sites.push(site) - 1;
 }
 

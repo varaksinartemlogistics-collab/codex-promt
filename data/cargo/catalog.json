@@ -1,0 +1,90 @@
+[
+  {
+    "id": "quarry",
+    "name": "Камень",
+    "mass": 1.6,
+    "volume": 1,
+    "kind": "навалочный",
+    "factoryRate": 95
+  },
+  {
+    "id": "brick",
+    "name": "Кирпич",
+    "mass": 1.5,
+    "volume": 1,
+    "kind": "генеральный",
+    "factoryRate": 95
+  },
+  {
+    "id": "farm",
+    "name": "Зерно",
+    "mass": 0.8,
+    "volume": 1.2,
+    "kind": "насыпной",
+    "factoryRate": 95
+  },
+  {
+    "id": "mill",
+    "name": "Мука",
+    "mass": 0.7,
+    "volume": 1.1,
+    "kind": "генеральный",
+    "factoryRate": 95
+  },
+  {
+    "id": "forest",
+    "name": "Древесина",
+    "mass": 0.9,
+    "volume": 1.4,
+    "kind": "длинномерный",
+    "factoryRate": 95
+  },
+  {
+    "id": "sawmill",
+    "name": "Доски",
+    "mass": 0.6,
+    "volume": 1.1,
+    "kind": "генеральный",
+    "factoryRate": 95
+  },
+  {
+    "id": "iron-ore",
+    "name": "Железная руда",
+    "mass": 2.4,
+    "volume": 1.05,
+    "kind": "навалочный",
+    "factoryRate": 112,
+    "vehicleClass": "bulk",
+    "color": 9722427
+  },
+  {
+    "id": "coal",
+    "name": "Уголь",
+    "mass": 0.95,
+    "volume": 1.25,
+    "kind": "навалочный",
+    "factoryRate": 110,
+    "vehicleClass": "bulk",
+    "color": 3685446
+  },
+  {
+    "id": "steel",
+    "name": "Сталь",
+    "mass": 2.6,
+    "volume": 0.5,
+    "kind": "генеральный",
+    "factoryRate": 123,
+    "vehicleClass": "flatbed",
+    "color": 8689575
+  },
+  {
+    "id": "equipment",
+    "name": "Оборудование",
+    "mass": 1.8,
+    "volume": 1.5,
+    "kind": "генеральный",
+    "factoryRate": 130,
+    "vehicleClass": "flatbed",
+    "color": 13603909
+  }
+]
