@@ -1,4 +1,4 @@
-import { maxExtraOrders, settlement } from "./cities.js";
+import { settlement } from "./cities.js";
 import { transferInbound } from "./cargo.js";
 
 import { cargo, cargoFor, city, demand, map } from "./content.js";
@@ -21,13 +21,12 @@ const marketLimit = (site) =>
   city.marketLimit + settlement(site.population).orders;
 export const { residentsPerUnit, handlingFee } = city;
 
-export function maximumRate(type) {
+export function maximumRate(type, destination) {
   // 145 is also the bound for deliveries logged by earlier versions.
   return Math.max(
     145,
     cargo[type].factoryRate,
-    (catalogProducts[type]?.base ?? 0) +
-      2 * (city.marketLimit + maxExtraOrders - 1),
+    (catalogProducts[type]?.base ?? 0) + 2 * (marketLimit(destination) - 1),
   );
 }
 

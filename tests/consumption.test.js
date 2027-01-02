@@ -59,14 +59,14 @@ test("a city eats its stock by the day's consumption and stops at zero", () => {
   assert.deepEqual(city.supplies, { brick: 10, mill: 0, sawmill: 0 });
 });
 
-test("the market reports the grown consumption and keeps the 48 unit limit", () => {
+test("market demand and daily consumption grow with population", () => {
   const g = newGame(1950);
   grow(g, 3, 10000);
   const row = market(g, 3, "brick");
   assert.equal(row.daily, 5);
-  assert.equal(row.open, 48);
+  assert.equal(row.open, 60);
   assert.equal(market(g, 3, "mill").daily, 6);
-  // A small city still takes the same few units a day and fills up.
+  // A settlement still takes the same few units a day and fills up.
   assert.equal(market(g, 6, "brick").daily, 2);
   g.sites[6].supplies = { brick: 48 };
   g.sites[6].delivered += 48;

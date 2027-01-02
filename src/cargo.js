@@ -208,7 +208,7 @@ export function validCargo(game, accepts) {
       batch.value >
         batch.units *
           (reach(game, batch.origin, batch.dest) *
-            maximumRate(batch.type) *
+            maximumRate(batch.type, game.sites[batch.dest]) *
             (batch.transfer ? maxDetour : 1) +
             handlingFee +
             1) ||

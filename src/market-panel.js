@@ -48,8 +48,10 @@ export function marketPanel(game, dest, plan) {
       return () => {
         const { stock, inbound, open, daily, rate } = market(game, dest, type);
         const text = `Запас ${stock} · в пути ${inbound} · расход ${daily}/сут.`;
-        if (text === last) return;
-        last = detail.textContent = text;
+        const signature = `${text}|${open}|${rate}`;
+        if (signature === last) return;
+        last = signature;
+        detail.textContent = text;
         button.innerHTML = `<b>${product.name} →</b><span>${open ? `${open} ед. · ${cash(rate)}` : "Нет спроса"}</span>`;
       };
     },

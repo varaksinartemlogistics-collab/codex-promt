@@ -41,8 +41,6 @@ const tiers = [
 export const settlement = (population = 1000) =>
   tiers.findLast((tier) => population >= tier.population);
 
-export const maxExtraOrders = tiers.at(-1).orders;
-
 // Add fractional rates by comparing consecutive cumulative totals. The clock
 // and pair offset stagger small settlements without storing new save fields.
 export function passengerArrivals(origin, dest, interval, phase) {
