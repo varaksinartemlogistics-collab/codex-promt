@@ -41,6 +41,7 @@ import { secondTracks } from "./double-visual.js";
 import { platformModels } from "./platforms.js";
 import { newGame, setSignalGreen, step, upgradeSiding } from "./sim";
 import { createWorld } from "./world";
+import { settlement } from "./cities";
 import { createSites } from "./sites";
 import { signals } from "./signals";
 import { network } from "./network";
@@ -57,7 +58,12 @@ const gameYear = () => calendarYear(g.tick);
 let importedModels = new Map();
 let modelYear;
 let requestedLod;
-let towns, refreshSites;
+let towns, refreshSites, cityTiers;
+const cityLayout = () =>
+  g.sites
+    .filter((s) => s.type === "city")
+    .map((s) => settlement(s.population).population)
+    .join(",");
 let traffic,
   updateSignals,
   tracks,
@@ -76,6 +82,7 @@ function removeModel(group) {
 }
 function init() {
   v.setMapSize(g.size);
+  cityTiers = cityLayout();
   createWorld(
     v.scene,
     g.seed,
@@ -375,7 +382,7 @@ function inspect(i) {
   let lastInfo;
   refresh = () => {
     updateMarket();
-    const info = `<p>${s.population ? "Жителей · " + s.population : "Принято сырья · " + s.delivered}</p><p>${freightName(s.type)} · ${s.stock}</p>`;
+    const info = `<p>${s.type === "city" ? settlement(s.population).name + " · жителей " + s.population.toLocaleString("ru-RU") : "Принято сырья · " + s.delivered}</p><p>${freightName(s.type)} · ${s.stock}</p>`;
     if (lastInfo !== info) $("#info").innerHTML = lastInfo = info;
     updateTerminal();
     updateWarehouse();
@@ -451,6 +458,7 @@ function frame(now) {
   business.update();
   refreshAssetLod();
   const year = gameYear();
+  if (g.tick !== priorTick && cityLayout() !== cityTiers) redrawNetwork();
   if (year !== modelYear) {
     const unlocked = [...importedModels.keys()].some(
       (id) =>

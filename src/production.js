@@ -1,3 +1,4 @@
+import { passengerArrivals } from "./cities.js";
 import { city, recipes } from "./content.js";
 import { consume } from "./market.js";
 import { warehouseLimit } from "./warehouses.js";
@@ -62,20 +63,25 @@ export function validInput(site) {
 }
 
 export function produce(game) {
-  const limit =
-    game.tick % city.passengerInterval === 0 ? passengerLimit(game.sites) : 0;
+  const arrivals = game.tick % city.passengerInterval === 0;
+  const interval = game.tick / city.passengerInterval;
+  const limit = arrivals ? passengerLimit(game.sites) : 0;
   for (const [index, site] of game.sites.entries()) {
     if (site.type === "city") {
       if (game.tick % day === 0) consume(site);
-      if (game.tick % city.passengerInterval) continue;
+      if (!arrivals) continue;
       for (let dest = 0; dest < site.waiting.length; dest++) {
         if (
           dest !== index &&
           game.sites[dest].type === "city" &&
           site.waiting[dest] < limit
         ) {
-          site.waiting[dest]++;
-          site.stock++;
+          const waiting = Math.min(
+            limit - site.waiting[dest],
+            passengerArrivals(site, game.sites[dest], interval, index + dest),
+          );
+          site.waiting[dest] += waiting;
+          site.stock += waiting;
         }
       }
       continue;

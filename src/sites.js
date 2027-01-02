@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { settlement } from "./cities.js";
+import { riverWidth, riverX } from "./river.js";
 import { alignment } from "./alignment.js";
 import { buildingRenderer } from "./content.js";
 
@@ -10,11 +12,11 @@ for (let i = -30; i <= 30; i++)
     offsets.push({ x: i * 0.4, z: j * 0.4, cost: i * i + j * j });
 offsets.sort((a, b) => a.cost - b.cost);
 
-function approaches(sites, links, index) {
+function approaches(sites, links, index, radius) {
   const segments = [];
   const site = sites[index];
   for (const link of links) {
-    if (link.a !== index && link.b !== index) continue;
+    if (radius <= 6.56 && link.a !== index && link.b !== index) continue;
     const points = alignment({ sites }, link);
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1],
@@ -24,7 +26,7 @@ function approaches(sites, links, index) {
       const x = a.x + dx,
         z = a.z + dz;
       const length = Math.hypot(dx, dz);
-      if (Math.hypot(x - site.x, z - site.z) > 8 + length) continue;
+      if (Math.hypot(x - site.x, z - site.z) > radius + 1.5 + length) continue;
       segments.push({
         x,
         z,
@@ -60,10 +62,12 @@ function obstructs(segments, x, z, w, d) {
 
 const LANDMARK = 0,
   BUILDING = 1,
-  PROP = 2,
-  ROCK = 3;
+  OUTSKIRT = 2,
+  DISTRICT = 3,
+  PROP = 4,
+  ROCK = 5;
 
-function pack(site, segments, lots, batches, assetBatches) {
+function pack(site, segments, lots, batches, assetBatches, radius) {
   const occupied = [];
   const town = site.type === "city";
   // Landmarks first, then buildings, then incidental props. Keep the quarry
@@ -92,8 +96,11 @@ function pack(site, segments, lots, batches, assetBatches) {
           z = c.z + offset.z;
         const rx = Math.abs(x - site.x),
           rz = Math.abs(z - site.z);
-        if (!rock && (rx + w) ** 2 + (rz + d) ** 2 > 6.56 ** 2) continue;
+        if (!rock && (rx + w) ** 2 + (rz + d) ** 2 > radius ** 2) continue;
         if (town && (rx < w + 0.82 || rz < d + 0.82)) continue;
+        if (priority >= OUTSKIRT && priority <= DISTRICT) {
+          if (offset.cost > 0) break;
+        }
         if (obstructs(segments, x, z, w, d)) continue;
         if (
           occupied.some(
@@ -218,9 +225,9 @@ export function createSites(
   const walls = [0xffedc4, 0xecc097, 0xf5c879, 0xfbf1df, 0xe39c71, 0xfff0cc];
   const tiles = [0xce4928, 0xb43623, 0xe16534, 0x34506b, 0x437480];
 
-  function house(w, d, h, wall, top) {
+  function house(w, d, h, wall, top, priority = BUILDING) {
     lot(
-      BUILDING,
+      priority,
       () => {
         block(0x887d70, 0, 0.13, 0, w + 0.21, 0.16, d + 0.21);
         block(wall, 0, 0.12 + h / 2, 0, w, h, d);
@@ -249,7 +256,11 @@ export function createSites(
           }
         }
       },
-      h >= 2.4 ? "city-apartments" : "city-house",
+      h >= 2.4
+        ? "city-apartments"
+        : h >= 1.8
+          ? "city-townhouses"
+          : "city-house",
     );
   }
 
@@ -269,20 +280,55 @@ export function createSites(
     part(stone, saffron, 0, 6.35, 0, 0.3, 0.3, 0.3);
   }
 
-  function town() {
-    tube(0xcdc0a3, 0, 0.036, 0, 11.4, 0.07, 11.4);
+  function commercial(height, awning, priority = BUILDING) {
+    lot(
+      priority,
+      () => {
+        block(0xf0cd9d, 0, height / 2 + 0.04, 0, 1.85, height, 1.72);
+        block(0x665b52, 0, 0.16, 0, 1.96, 0.2, 1.8);
+        block(0x675b51, 0, height + 0.1, 0, 2.01, 0.18, 1.88);
+        block(glass, 0, 0.48, 0.87, 1.55, 0.65, 0.06);
+        for (let x of [-0.56, 0, 0.56]) {
+          block(awning, x, 0.93, 1.05, 0.52, 0.09, 0.44, 0, 0, 0.17);
+          for (let y = 1.47; y < height - 0.18; y += 0.72)
+            block(glass, x, y, 0.87, 0.31, 0.36, 0.06);
+        }
+      },
+      height <= 2 ? "city-market" : undefined,
+    );
+  }
+
+  function street(x, length, width, paved) {
+    block(paved ? 0x7d817e : 0xad9b77, x, 0.076, 0, length, 0.025, width);
+    if (paved)
+      for (let j of [-1, 1])
+        block(ivory, x, 0.08, (j * width) / 2, length, 0.03, 0.07);
+  }
+
+  function town(site, tier, segments) {
+    const village = tier.population === 0;
+    const grown = tier.districts > 0;
+    const radius = Math.min(tier.radius - 0.5, 6);
+    tube(0xcdc0a3, 0, 0.036, 0, radius * 1.9, 0.07, radius * 1.9);
     for (let i = 0; i < 2; i++)
-      local(0, 0, (i * pi) / 2, () => {
-        block(0x848582, 0, 0.076, 0, 12, 0.025, 1.52);
-        for (let j of [-1, 1]) block(ivory, 0, 0.08, j * 0.77, 12, 0.03, 0.07);
-      });
+      local(0, 0, (i * pi) / 2, () =>
+        street(0, radius * 2, village ? 1.05 : 1.52, !village),
+      );
     for (let i = 0; i < 4; i++)
       local(0, 0, (i * pi) / 2, () => {
         local(2, -2.14, 0, () => {
-          if (i === 0) lot(LANDMARK, clocktower);
+          if (i === 0 && !village) lot(LANDMARK, clocktower, "city-hall");
+          else if (i === 1 && !village) commercial(grown ? 3.4 : 1.9, red);
           else
-            house(2.06, 1.88, pick([1.8, 2.5, 3.3]), pick(walls), pick(tiles));
+            house(
+              2.06,
+              1.88,
+              village ? 1.2 : pick([1.8, 2.5, 3.3]),
+              pick(walls),
+              pick(tiles),
+            );
         });
+        if (village) return;
         local(4.41, -1.96, 0, () =>
           house(2, 1.61, pick([1.62, 2.43]), pick(walls), pick(tiles)),
         );
@@ -307,6 +353,60 @@ export function createSites(
           });
         }
       });
+    // Extend existing avenues into available dry land. Test the whole
+    // prospective district before committing its streets, lots and verge.
+    let built = 0;
+    for (let i = 0; i < 4 && built < tier.districts; i++) {
+      const direction = (i + ((site.x + site.z + 256) % 4)) % 4;
+      const dx = [1, 0, -1, 0][direction];
+      const dz = [0, -1, 0, 1][direction];
+      const reach = tier.radius - 0.45;
+      const x = site.x + (dx * (reach + 5.7)) / 2;
+      const z = site.z + (dz * (reach + 5.7)) / 2;
+      const breadth = tier.districts === 1 ? 2.8 : 3.3;
+      const half = (reach - 5.7) / 2;
+      const w = Math.abs(dx) * half + Math.abs(dz) * breadth;
+      const d = Math.abs(dz) * half + Math.abs(dx) * breadth;
+      if (
+        [z - d, z, z + d].some(
+          (row) => Math.abs(x - riverX(row)) < w + riverWidth / 2 + 1.65,
+        ) ||
+        obstructs(segments, x, z, w, d) ||
+        sites.some(
+          (other) =>
+            other !== site &&
+            other.type !== "junction" &&
+            Math.hypot(
+              Math.max(0, Math.abs(other.x - x) - w),
+              Math.max(0, Math.abs(other.z - z) - d),
+            ) <
+              (other.type === "city"
+                ? Math.min(tier.radius, settlement(other.population).radius)
+                : 6.56),
+        )
+      )
+        continue;
+      built++;
+      local(0, 0, (direction * pi) / 2, () => {
+        street((reach + 5.7) / 2, reach - 5.7, 1.1, false);
+        local(7.16, -1.65, 0, () =>
+          house(1.57, 1.51, 1.05, pick(walls), pick(tiles), OUTSKIRT),
+        );
+        local(7.35, 1.68, pi, () =>
+          commercial(tier.districts < 4 ? 1.8 : 3.8, saffron, DISTRICT),
+        );
+        if (reach > 10)
+          for (let side of [-1, 1])
+            local(9.58, side * 1.83, side > 0 ? pi : 0, () =>
+              house(1.55, 1.5, 1.7, pick(walls), pick(tiles), OUTSKIRT),
+            );
+        if (reach > 12)
+          for (let side of [-1, 1])
+            local(11.9, side * 2.0, side > 0 ? pi : 0, () =>
+              house(1.76, 1.55, 1.38, pick(walls), pick(tiles), OUTSKIRT),
+            );
+      });
+    }
   }
   function shed(x, z, angle, w, d, h, color) {
     local(x, z, angle, () => {
@@ -630,8 +730,17 @@ export function createSites(
     lots = [];
     origin = new THREE.Matrix4().makeTranslation(x, 0, z);
     const renderer = buildingRenderer(type);
-    if (renderer === "town") town();
-    else {
+    const tier =
+      renderer === "town" ? settlement(sites[index].population) : undefined;
+    const radius = tier?.radius ?? 6.56;
+    const segments = approaches(sites, links, index, radius);
+    if (tier) {
+      // A growing town must leave neighbouring buildings' random layouts intact.
+      const saved = state;
+      state = (state ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0;
+      town(sites[index], tier, segments);
+      state = saved;
+    } else {
       tube(
         renderer === "quarry" ? 0xd3ba91 : 0xb6ac93,
         0,
@@ -652,13 +761,7 @@ export function createSites(
       if (warehouseLevel >= 1) warehouse(1);
       if (warehouseLevel >= 2) warehouse(-1);
     }
-    pack(
-      sites[index],
-      approaches(sites, links, index),
-      lots,
-      batches,
-      assetBatches,
-    );
+    pack(sites[index], segments, lots, batches, assetBatches, radius);
   }
 
   const group = new THREE.Group();

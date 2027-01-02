@@ -1,3 +1,4 @@
+import { settlement } from "./cities.js";
 import * as THREE from "three";
 
 import { mapSize } from "./maps.js";
@@ -233,8 +234,15 @@ export function createWorld(scene, seed, sites, size) {
 
   // Actual corridors are cleared after generation. Future connections
   // must not cut empty strips through the forest before construction.
+  const clearings = sites.map((site) => ({
+    ...site,
+    radius:
+      site.type === "city"
+        ? Math.max(7.25, settlement(site.population).radius + 0.6)
+        : 7.25,
+  }));
   const insideSite = (x, z) =>
-    sites.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < 7.25 ** 2);
+    clearings.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < s.radius ** 2);
   const fields = [];
   for (let i = 0; i < 210 * scale ** 2; i++) {
     const x = (random() * 112 - 56) * scale,
@@ -245,7 +253,9 @@ export function createWorld(scene, seed, sites, size) {
       h = 2.4 + random() * 1.65;
     const radius = Math.hypot(w, h);
     if (
-      sites.some((a) => Math.hypot(a.x - x, a.z - z) < radius + 5.5) ||
+      clearings.some(
+        (a) => Math.hypot(a.x - x, a.z - z) < radius + a.radius - 1.75,
+      ) ||
       fields.some((f) => Math.hypot(f.x - x, f.z - z) < radius + f.radius)
     )
       continue;

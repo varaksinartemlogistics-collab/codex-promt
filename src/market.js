@@ -1,3 +1,4 @@
+import { maxExtraOrders, settlement } from "./cities.js";
 import { transferInbound } from "./cargo.js";
 
 import { cargo, cargoFor, city, demand, map } from "./content.js";
@@ -16,7 +17,8 @@ export function productsFor(sites) {
 }
 
 export const products = productsFor(map.sites);
-const limit = city.marketLimit;
+const marketLimit = (site) =>
+  city.marketLimit + settlement(site.population).orders;
 export const { residentsPerUnit, handlingFee } = city;
 
 export function maximumRate(type) {
@@ -24,7 +26,8 @@ export function maximumRate(type) {
   return Math.max(
     145,
     cargo[type].factoryRate,
-    (catalogProducts[type]?.base ?? 0) + 2 * (limit - 1),
+    (catalogProducts[type]?.base ?? 0) +
+      2 * (city.marketLimit + maxExtraOrders - 1),
   );
 }
 
@@ -57,7 +60,7 @@ export function market(game, dest, type) {
       inbound += line.load;
   }
   // Legacy saves may already have more than the entire market in transit.
-  const open = Math.max(0, limit - stock - inbound);
+  const open = Math.max(0, marketLimit(city) - stock - inbound);
   return {
     stock,
     inbound,
@@ -87,7 +90,7 @@ export function validOrder(game, line) {
     game.sites[line.b].type === "city" &&
     Number.isInteger(line.order) &&
     line.order >= line.load &&
-    line.order <= limit
+    line.order <= marketLimit(game.sites[line.b])
   );
 }
 
@@ -122,5 +125,5 @@ export function validSupplies(game, index) {
     if (batch.transfer && batch.dest === index)
       booked[batch.type] = (booked[batch.type] ?? 0) + batch.units;
   }
-  return Object.values(booked).every((n) => n <= limit);
+  return Object.values(booked).every((n) => n <= marketLimit(city));
 }
