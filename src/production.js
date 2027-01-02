@@ -1,3 +1,4 @@
+import { noteProduction } from "./industry-complex.js";
 import { city, recipes } from "./content.js";
 import { consume } from "./market.js";
 import { warehouseLimit } from "./warehouses.js";
@@ -97,5 +98,6 @@ export function produce(game) {
     for (const [type, required] of materials)
       deliverInput(site, type, -required);
     site.stock += recipe.output;
+    noteProduction(site, game.tick);
   }
 }

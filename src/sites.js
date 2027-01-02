@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { alignment } from "./alignment.js";
 import { buildingRenderer } from "./content.js";
+import { industryComplex, productionActive } from "./industry-complex.js";
+import { warehouseLimit } from "./warehouses.js";
 
 // Candidate translations in order of increasing displacement, independent of
 // the order links were built. No randomness is consumed while fitting a lot.
@@ -10,12 +12,12 @@ for (let i = -30; i <= 30; i++)
     offsets.push({ x: i * 0.4, z: j * 0.4, cost: i * i + j * j });
 offsets.sort((a, b) => a.cost - b.cost);
 
-function approaches(sites, links, index) {
+function approaches(sites, links, index, size) {
   const segments = [];
   const site = sites[index];
   for (const link of links) {
     if (link.a !== index && link.b !== index) continue;
-    const points = alignment({ sites }, link);
+    const points = alignment({ sites, size }, link);
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1],
         b = points[i];
@@ -63,13 +65,13 @@ const LANDMARK = 0,
   PROP = 2,
   ROCK = 3;
 
-function pack(site, segments, lots, batches, assetBatches) {
+function pack(site, segments, lots, batches, assetBatches, features) {
   const occupied = [];
   const town = site.type === "city";
   // Landmarks first, then buildings, then incidental props. Keep the quarry
   // rock faces overlapping each other, but carve gaps for every approach.
   lots.sort((a, b) => a.priority - b.priority);
-  nextLot: for (const { parts, priority, model, rotation } of lots) {
+  nextLot: for (const { parts, priority, model, rotation, feature } of lots) {
     const bounds = new THREE.Box3();
     for (const [geometry, matrix] of parts) {
       if (!geometry.boundingBox) geometry.computeBoundingBox();
@@ -104,6 +106,18 @@ function pack(site, segments, lots, batches, assetBatches) {
         )
           continue;
         if (!rock) occupied.push({ x, z, w, d });
+        if (feature) {
+          features.push({
+            ...feature,
+            site,
+            x,
+            z,
+            w,
+            d,
+            height: bounds.max.y * scale,
+          });
+          if (feature.kind === "stock") continue nextLot;
+        }
         if (model) {
           if (model === "iso-container") rotation.makeRotationY(Math.PI / 2);
           const quarterTurn = Math.abs(rotation.elements[0]) < 0.5;
@@ -141,6 +155,7 @@ export function createSites(
   seed,
   links = [],
   imported = new Map(),
+  size,
 ) {
   let state = Number(seed) >>> 0;
   function random() {
@@ -157,21 +172,23 @@ export function createSites(
     .rotateZ(Math.PI / 2);
   // Fit a triangular prism to a unit volume with the ridge along x.
   roof.computeBoundingBox();
-  const size = roof.boundingBox.getSize(new THREE.Vector3());
-  roof.center().scale(1 / size.x, 1 / size.y, 1 / size.z);
+  const roofSize = roof.boundingBox.getSize(new THREE.Vector3());
+  roof.center().scale(1 / roofSize.x, 1 / roofSize.y, 1 / roofSize.z);
   const batches = new Map();
   const assetBatches = new Map();
+  const features = [];
   const transform = new THREE.Object3D();
   let origin, lots, current;
   // Collect a complete building, including trim, roof and windows, before
   // choosing a location. Ground pads and local streets stay fixed.
-  function lot(priority, draw, model) {
+  function lot(priority, draw, model, feature) {
     current = [];
     draw();
     const available = imported.has(model);
     lots.push({
       parts: current,
       priority,
+      feature,
       model: available ? model : undefined,
       rotation: available
         ? new THREE.Matrix4().extractRotation(origin)
@@ -459,51 +476,70 @@ export function createSites(
     });
   }
 
-  function heavyIndustry(renderer) {
-    if (renderer === "coal-mine") {
-      lot(LANDMARK, () => {
-        shed(-2.2, -2.35, 0, 3.45, 2.6, 1.65, 0x646a67);
-        block(slate, -2.3, 2.55, -2.35, 1.52, 4.85, 1.45);
-        block(zinc, -2.3, 4.99, -2.35, 1.82, 0.26, 1.82);
-        tube(0xcd993f, -2.3, 4.51, -2.35, 0.67, 1.58, 0.67, pi / 2);
-      });
-      for (let i = 0; i < 3; i++)
-        lot(PROP, () =>
-          part(stone, 0x383c46, 1.8 + i, 0.45, 1.7, 1.6, 1.13 + i * 0.14, 1.7),
+  function heavyIndustry(definition) {
+    const { process, bays, yards, stackColor, footprint } = definition;
+    const steelworks = process === "blast-furnace";
+    const mine = process === "headframe";
+    block(0xa6a193, 0, 0.045, 0, footprint * 0.84, 0.08, footprint * 0.77);
+    // Service lane and short loading track on the same station apron.
+    block(slate, 0, 0.1, 0.71, footprint * 0.78, 0.018, 0.95);
+    block(0xdac27d, 0, 0.114, 0.36, footprint * 0.72, 0.006, 0.036);
+    block(0x7d7771, 0, 0.083, -0.8, footprint * 0.75, 0.024, 0.76);
+    for (const offset of [-0.22, 0.22])
+      block(zinc, 0, 0.118, -0.8 + offset, footprint * 0.75, 0.038, 0.05);
+    for (let x = -footprint * 0.34; x <= footprint * 0.34; x += 0.4)
+      block(timber, x, 0.1, -0.8, 0.1, 0.026, 0.7);
+
+    for (let bay = 0; bay < bays; bay++)
+      lot(BUILDING, () => {
+        const x = (bay - (bays - 1) / 2) * 2.45;
+        shed(
+          x,
+          -3.1,
+          0,
+          2.65,
+          2.85,
+          steelworks ? 2.5 : 1.65,
+          steelworks ? 0x875049 : 0x5d747b,
         );
-      return;
+        block(zinc, x, 0.69, -1.67, 1.15, 1.27, 0.14);
+      });
+
+    if (steelworks || mine)
+      lot(
+        LANDMARK,
+        () => {
+          if (mine) {
+            block(slate, -2.1, 2.55, -2.35, 1.52, 4.85, 1.45);
+            block(zinc, -2.1, 4.99, -2.35, 1.82, 0.26, 1.82);
+            tube(0xcd993f, -2.1, 4.51, -2.35, 0.67, 1.58, 0.67, pi / 2);
+          } else {
+            tube(slate, -2.1, 2.75, 2.05, 2.18, 5.2, 2.18);
+            tube(zinc, -2.1, 4.25, 2.05, 2.23, 0.29, 2.23);
+            part(pyramid, 0x876b56, -2.1, 5.72, 2.05, 2.26, 1, 2.26);
+            tube(0xa36751, -2.1, 6.34, 2.05, 0.52, 0.96, 0.52);
+            tube(0xb67850, -0.91, 3.48, 2.05, 0.19, 1.65, 0.19, pi / 2);
+          }
+        },
+        undefined,
+        steelworks ? { kind: "smoke" } : undefined,
+      );
+    for (let yard = 0; yard < yards; yard++) {
+      lot(BUILDING, () => {
+        const x = 1.05 + yard * 1.76;
+        tube(0x889c99, x, 0.8, 3.6, 1.14, 1.48, 1.14);
+        tube(zinc, x, 1.51, 3.6, 1.2, 0.18, 1.2);
+        tube(0xaf7753, x, 0.63, 2.92, 0.13, 0.92, 0.13, 0, 0, pi / 2);
+      });
+      lot(
+        PROP,
+        () => {
+          block(stackColor, yard * 1.45 + 0.9, 0.52, 2.0, 1.3, 0.84, 1.07);
+        },
+        undefined,
+        { kind: "stock", color: stackColor },
+      );
     }
-    const steelworks = renderer === "steelworks";
-    lot(LANDMARK, () =>
-      shed(-2.1, -2.27, 0, 4.24, 3.05, 2.46, steelworks ? 0x875049 : 0x4a6970),
-    );
-    if (steelworks)
-      lot(LANDMARK, () => {
-        tube(slate, 2.2, 2.52, -2.44, 2.12, 4.86, 2.12);
-        tube(zinc, 2.2, 4.35, -2.44, 2.23, 0.24, 2.23);
-        part(pyramid, 0x876b56, 2.2, 5.38, -2.44, 2.26, 0.94, 2.26);
-        tube(0xa36751, 2.2, 5.88, -2.44, 0.69, 0.94, 0.69);
-      });
-    for (let i = 0; i < 3; i++)
-      lot(PROP, () => {
-        const x = 1.15 + i * 1.1;
-        if (steelworks)
-          for (let j = 0; j < 3; j++)
-            block(
-              j % 2 ? zinc : slate,
-              x,
-              0.13 + j * 0.16,
-              2.54,
-              0.9,
-              0.16,
-              1.37,
-            );
-        else {
-          block(0x9f742f, x, 0.54, 2.54, 0.89, 0.96, 1.14);
-          block(slate, x, 0.14, 2.54, 0.98, 0.14, 1.26);
-          block(saffron, x, 1.01, 2.54, 0.88, 0.08, 1.12);
-        }
-      });
   }
 
   function farm() {
@@ -630,6 +666,7 @@ export function createSites(
     lots = [];
     origin = new THREE.Matrix4().makeTranslation(x, 0, z);
     const renderer = buildingRenderer(type);
+    const complex = industryComplex(type);
     if (renderer === "town") town();
     else {
       tube(
@@ -637,9 +674,9 @@ export function createSites(
         0,
         0.035,
         0,
-        11.43,
+        complex?.footprint ?? 11.43,
         0.07,
-        11.43,
+        complex?.footprint ?? 11.43,
       );
       if (renderer === "factory") factory();
       if (renderer === "quarry") quarry();
@@ -647,17 +684,17 @@ export function createSites(
       if (renderer === "mill") mill();
       if (renderer === "forest" || renderer === "sawmill")
         lumber(renderer === "sawmill");
-      if (["coal-mine", "steelworks", "machine-works"].includes(renderer))
-        heavyIndustry(renderer);
+      if (complex) heavyIndustry(complex);
       if (warehouseLevel >= 1) warehouse(1);
       if (warehouseLevel >= 2) warehouse(-1);
     }
     pack(
       sites[index],
-      approaches(sites, links, index),
+      approaches(sites, links, index, size),
       lots,
       batches,
       assetBatches,
+      features,
     );
   }
 
@@ -672,6 +709,7 @@ export function createSites(
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
   }
+  group.userData.updateIndustry = industrialEffects(group, features);
   const importedMeshes = new Map();
   for (const [id, instances] of assetBatches) {
     const [part] = imported.get(id);
@@ -697,4 +735,84 @@ export function createSites(
   };
   scene.add(group);
   return group;
+}
+
+function industrialEffects(group, features) {
+  const yards = features.filter(({ kind }) => kind === "stock");
+  const vents = features.filter(({ kind }) => kind === "smoke");
+  if (!features.length) return () => false;
+
+  const bins = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(),
+    new THREE.MeshLambertMaterial(),
+    yards.length,
+  );
+  bins.name = "industrial-warehouse-stock";
+  yards.forEach(({ color }, index) =>
+    bins.setColorAt(index, new THREE.Color(color)),
+  );
+  bins.frustumCulled = false;
+  bins.receiveShadow = true;
+  group.add(bins);
+
+  const plumes = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(1, 0),
+    new THREE.MeshBasicMaterial({
+      color: 0xc3b7a3,
+      transparent: true,
+      opacity: 0.23,
+      depthWrite: false,
+    }),
+    vents.length * 5,
+  );
+  plumes.name = "industrial-smoke";
+  plumes.frustumCulled = false;
+  plumes.count = 0;
+  group.add(plumes);
+
+  const matrix = new THREE.Matrix4();
+  const levels = [];
+  let previousFrame = -1;
+  return (now, tick, quality, playing) => {
+    let stockChanged = false;
+    for (const [index, { site, x, z, w, d }] of yards.entries()) {
+      const level = Math.min(
+        5,
+        Math.ceil((5 * site.stock) / warehouseLimit(site)),
+      );
+      if (levels[index] === level) continue;
+      levels[index] = level;
+      stockChanged = true;
+      matrix
+        .makeScale(level ? 2 * w : 0, level * 0.17, 2 * d)
+        .setPosition(x, 0.1 + level * 0.085, z);
+      bins.setMatrixAt(index, matrix);
+    }
+    if (stockChanged) bins.instanceMatrix.needsUpdate = true;
+
+    const frame = playing && quality !== "low" ? Math.floor(now / 70) : -1;
+    if (frame === previousFrame) return stockChanged;
+    previousFrame = frame;
+    let count = 0;
+    for (const { site, x, z, height } of vents) {
+      if (frame < 0 || !productionActive(site, tick)) continue;
+      const puffs = quality === "high" ? 5 : 3;
+      for (let i = 0; i < puffs; i++) {
+        const age = (frame * 0.033 + i / puffs) % 1;
+        const scale = 0.13 + 0.7 * age;
+        matrix
+          .makeScale(scale, scale * 0.85, scale)
+          .setPosition(
+            x + age * 1.65,
+            height + 0.2 + age * 4.1,
+            z + Math.sin(age * 5) * 0.39,
+          );
+        plumes.setMatrixAt(count++, matrix);
+      }
+    }
+    const redraw = plumes.count !== count || count > 0;
+    plumes.count = count;
+    if (redraw) plumes.instanceMatrix.needsUpdate = true;
+    return stockChanged || redraw;
+  };
 }

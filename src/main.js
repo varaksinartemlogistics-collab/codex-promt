@@ -94,7 +94,7 @@ function init() {
         availableModel(importedModels, id, modelYear),
       ),
     );
-    towns = createSites(v.scene, g.sites, g.seed, g.links, available);
+    towns = createSites(v.scene, g.sites, g.seed, g.links, available, g.size);
     v.renderer.shadowMap.needsUpdate = true;
     dirty = true;
   };
@@ -469,7 +469,13 @@ function frame(now) {
   }
   const drawStart = performance.now();
   const animated = animateTerrain(now, v.quality, speed > 0);
-  v.draw(dt, changed || dirty || animated);
+  const industrial = towns.userData.updateIndustry(
+    now,
+    g.tick,
+    v.quality,
+    speed > 0,
+  );
+  v.draw(dt, changed || dirty || animated || industrial);
   const drawTime = performance.now() - drawStart;
   drawNav();
   priorTick = g.tick;

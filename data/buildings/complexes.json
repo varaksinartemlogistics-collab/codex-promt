@@ -1,0 +1,20 @@
+{
+  "steelworks": {
+    "process": "blast-furnace",
+    "yards": 2,
+    "stackColor": 9929304,
+    "baseFootprint": 12.5
+  },
+  "machine-works": {
+    "process": "assembly",
+    "yards": 1,
+    "stackColor": 8030091,
+    "baseFootprint": 10.4
+  },
+  "coal-mine": {
+    "process": "headframe",
+    "yards": 1,
+    "stackColor": 3881542,
+    "baseFootprint": 9.2
+  }
+}
