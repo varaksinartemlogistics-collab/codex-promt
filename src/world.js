@@ -63,6 +63,7 @@ function surface() {
       mesh.receiveShadow = true;
       mesh.castShadow = casts;
       scene.add(mesh);
+      return mesh;
     },
   };
 }
@@ -83,8 +84,22 @@ function instances(geometry, partitioned) {
       if (!tiles.has(key)) tiles.set(key, []);
       tiles.get(key).push([t.matrix.clone(), color]);
     },
-    finish(scene, trunks) {
+    finish(scene, trunks, wind) {
       const material = new THREE.MeshLambertMaterial({ flatShading: true });
+      if (wind) {
+        material.onBeforeCompile = (shader) => {
+          shader.uniforms.uForestTime = wind;
+          shader.vertexShader =
+            "uniform float uForestTime;\n" +
+            shader.vertexShader.replace(
+              "#include <begin_vertex>",
+              `#include <begin_vertex>
+              vec2 grove = instanceMatrix[3].xz;
+              float sway = sin(dot(grove, vec2(0.17,0.12)) + uForestTime * 2.3);
+              transformed.x += uForestTime < 0.0 ? 0.0 : sway * 0.065 * (transformed.y + 0.55);`,
+            );
+        };
+      }
       for (const transforms of tiles.values()) {
         const mesh = new THREE.InstancedMesh(
           geometry,
@@ -116,13 +131,19 @@ export function createWorld(scene, seed, sites, size) {
   const pick = (arr) => arr[Math.floor(random() * arr.length)];
   const color = (hex, shade = 1) => new THREE.Color(hex).multiplyScalar(shade);
   const ground = surface(),
-    detail = surface();
+    detail = surface(),
+    reflections = surface();
+  const wind = { value: -1 },
+    waterTime = { value: -1 };
   const trees = instances(new THREE.ConeGeometry(1, 1, 7), expanded);
   const crowns = instances(new THREE.DodecahedronGeometry(1), expanded);
   const stems = instances(new THREE.CylinderGeometry(0.7, 1, 1, 5), expanded);
   const rocks = instances(new THREE.IcosahedronGeometry(1), expanded);
+  const basin = (x, z) => noise(x / 42 + 34, z / 36);
   const canopy = (x, z) =>
-    noise(x / 10, z / 10) * 0.68 + noise(x / 4, z / 4) * 0.32;
+    noise(x / 13, z / 11) * 0.57 +
+    noise(x / 4, z / 4) * 0.25 +
+    basin(x, z) * 0.18;
   // The lakes lie past the buildable floodplain. Give the irregular shoreline
   // a shallow basin before the outer hills rise.
   const lake = (x, z) =>
@@ -158,14 +179,18 @@ export function createWorld(scene, seed, sites, size) {
       color(0x468951),
       THREE.MathUtils.smoothstep(canopy(x, z), 0.38, 0.79),
     );
+    tint.lerp(
+      color(0xb3bc71),
+      THREE.MathUtils.smoothstep(basin(x, z), 0.5, 0.85) * 0.48,
+    );
     tint.lerp(color(0x878d88), THREE.MathUtils.smoothstep(y, 4, 15));
     tint.lerp(
       color(0xfafaf7),
       THREE.MathUtils.smoothstep(y + random() * 3, 22, 25),
     );
     tint.lerp(
-      color(0xe4d096),
-      1 - THREE.MathUtils.smoothstep(shore, 0.15, 0.65 + noise(x, z) * 1.3),
+      color(0xe4d096).lerp(color(0x729955), noise(x / 2.6, z / 4.7)),
+      1 - THREE.MathUtils.smoothstep(shore, 0.12, 0.45 + noise(x, z) * 1.7),
     );
     if (lake(x, z))
       tint = color(0x267d9d).lerp(color(0x5daab1), noise(x / 9, z / 9));
@@ -223,7 +248,7 @@ export function createWorld(scene, seed, sites, size) {
     const end = z + random() ** 2 * 1.5 + 0.12;
     const point = (z, dx) => [riverX(z) + offset + dx, -0.341, z, glint];
     const glint = color(pick([0x96ebe0, 0x68d5da, 0x55c6cb]));
-    detail.quad(
+    reflections.quad(
       point(z, 0),
       point(z, 0.055),
       point(end, 0.025),
@@ -231,15 +256,42 @@ export function createWorld(scene, seed, sites, size) {
     );
   }
 
+  const glints = reflections.finish(scene, false);
+  glints.name = "river-reflections";
+  glints.material.onBeforeCompile = (shader) => {
+    shader.uniforms.uFlow = waterTime;
+    shader.vertexShader =
+      "uniform float uFlow;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        float phase = position.z * 1.6 + uFlow * 1.9;
+        if (uFlow >= 0.0) transformed.z += sin(phase) * 0.24;`,
+      );
+  };
+
   // Actual corridors are cleared after generation. Future connections
   // must not cut empty strips through the forest before construction.
   const insideSite = (x, z) =>
     sites.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < 7.25 ** 2);
   const fields = [];
+  const farms = sites.filter(({ type }) => type === "farm");
   for (let i = 0; i < 210 * scale ** 2; i++) {
-    const x = (random() * 112 - 56) * scale,
-      z = (random() * 78 - 39) * scale;
-    if (Math.abs(x - 24) < 13 || canopy(x, z) > 0.42) continue;
+    const farm =
+      farms.length && i % 4 !== 0 ? farms[i % farms.length] : undefined;
+    const x = farm
+      ? farm.x + (random() - 0.5) * 57
+      : (random() * 112 - 56) * scale;
+    const z = farm
+      ? farm.z + (random() - 0.5) * 43
+      : (random() * 78 - 39) * scale;
+    if (
+      Math.abs(x - riverX(z)) < 10 ||
+      height(x, z) > 0.03 ||
+      lake(x, z) ||
+      canopy(x, z) > (farm ? 0.65 : 0.44)
+    )
+      continue;
     const angle = Math.round(noise(x / 26, z / 26) * 4) * 0.23 - 0.45;
     const w = 2.8 + random() * 2.55,
       h = 2.4 + random() * 1.65;
@@ -247,6 +299,16 @@ export function createWorld(scene, seed, sites, size) {
     if (
       sites.some((a) => Math.hypot(a.x - x, a.z - z) < radius + 5.5) ||
       fields.some((f) => Math.hypot(f.x - x, f.z - z) < radius + f.radius)
+    )
+      continue;
+    if (
+      [-1, 1].some((dx) =>
+        [-1, 1].some(
+          (dz) =>
+            height(x + dx * radius, z + dz * radius) > 0.03 ||
+            Math.abs(x + dx * radius - riverX(z + dz * radius)) < 4,
+        ),
+      )
     )
       continue;
     const c = Math.cos(angle),
@@ -368,5 +430,18 @@ export function createWorld(scene, seed, sites, size) {
     }
   }
   for (const batch of [trees, crowns, stems, rocks])
-    batch.finish(scene, batch === stems);
+    batch.finish(
+      scene,
+      batch === stems,
+      batch === trees || batch === crowns ? wind : undefined,
+    );
+  return function animate(now, quality, playing) {
+    const time = playing ? Math.floor(now / 50) / 20 : -1;
+    const flow = quality === "low" ? -1 : time;
+    const sway = quality === "high" ? time : -1;
+    const redraw = flow !== waterTime.value || sway !== wind.value;
+    waterTime.value = flow;
+    wind.value = sway;
+    return redraw;
+  };
 }

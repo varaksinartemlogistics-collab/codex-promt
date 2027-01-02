@@ -58,7 +58,8 @@ let importedModels = new Map();
 let modelYear;
 let requestedLod;
 let towns, refreshSites;
-let traffic,
+let animateTerrain,
+  traffic,
   updateSignals,
   tracks,
   dirty = true;
@@ -76,7 +77,7 @@ function removeModel(group) {
 }
 function init() {
   v.setMapSize(g.size);
-  createWorld(
+  animateTerrain = createWorld(
     v.scene,
     g.seed,
     g.sites.filter((s) => s.type !== "junction"),
@@ -467,7 +468,8 @@ function frame(now) {
     updateSignals();
   }
   const drawStart = performance.now();
-  v.draw(dt, changed || dirty);
+  const animated = animateTerrain(now, v.quality, speed > 0);
+  v.draw(dt, changed || dirty || animated);
   const drawTime = performance.now() - drawStart;
   drawNav();
   priorTick = g.tick;
